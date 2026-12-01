@@ -436,12 +436,19 @@ fn an_open_name(name: &str, open: &[&str]) -> bool {
 
 /// Is `name` a folder inside the session that heard it, or the one in front? Then "in the
 /// docs folder, ..." is about that session's own docs, not another project.
-fn inside_a_session(name: &str, all: &[Member], me: Option<&Session>) -> bool {
+pub fn inside_a_session(name: &str, all: &[Member], me: Option<&Session>) -> bool {
+    folder_here(name, all, me, false)
+}
+
+/// The same, and with `near` also a folder one letter off ("test" for `tests`): for the
+/// sessions (front.rs), where a name that is nearly a folder here leaves the words here.
+pub fn folder_here(name: &str, all: &[Member], me: Option<&Session>, near: bool) -> bool {
     let mine = me.and_then(|st| all.iter().find(|m| m.sid == st.sid));
     let front = fleet::front(all).map(|i| &all[i]);
     let want = fold(name);
+    let fits = |folder: &str| folder == want || (near && want.chars().count() >= 3 && distance(folder, &want) <= 1);
     [mine, front].into_iter().flatten().any(|m| {
-        fs::read_dir(&m.cwd).is_ok_and(|dir| dir.flatten().any(|e| e.path().is_dir() && fold(&fleet::short_name(&e.path().display().to_string())) == want))
+        fs::read_dir(&m.cwd).is_ok_and(|dir| dir.flatten().any(|e| e.path().is_dir() && fits(&fold(&fleet::short_name(&e.path().display().to_string())))))
     })
 }
 
@@ -1020,7 +1027,7 @@ pub fn run() -> i32 {
 
 /// No voice is speaking or has just spoken, and the user is not talking: a gap between two
 /// lines of a reply is not a moment to start a line of another project's.
-fn quiet() -> bool {
+pub fn quiet() -> bool {
     if hooks::user_talking() {
         return false;
     }

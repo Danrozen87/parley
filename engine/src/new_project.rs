@@ -459,6 +459,8 @@ enum Place {
     Group(String),
 }
 
+/// The top of the projects folder, as the small model is offered it beside the folders.
+const TOP_OPTION: &str = "right at the top";
 const TOP: &[&str] = &["top", "root", "toppen", "overst", "hogst", "oben", "haut", "racine", "arriba", "raiz"];
 /// Words around a place's name that are not the name.
 const PLACE_FILLER: &[&str] = &[
@@ -760,7 +762,7 @@ fn name_of(answer: &str) -> Option<String> {
 }
 
 /// "Never mind", "cancel", "avbryt" and the like, as the whole answer.
-fn cancelled(answer: &str) -> bool {
+pub fn cancelled(answer: &str) -> bool {
     const MORE: &[&str] = &["avbryt", "abbrechen", "egal", "schon gut", "no importa", "cancel it", "stop", "drop it"];
     route::reply(answer, &[]) == Some(Reply::Cancel) || MORE.contains(&fold(answer).trim())
 }
@@ -1197,7 +1199,15 @@ pub fn answer(_cfg: &Cfg, asked: &Value, words: &str, lang: Option<&str>, me: Op
         }
         "name" => {
             let offer = asked["offer"].as_str().map(str::to_string);
-            d.name = if yes { offer } else { name_of(words) };
+            d.name = if yes { offer.clone() } else { name_of(words) };
+            // "Sure, go with that": a yes to the name offered, in words the rules do not
+            // know, as the small model reads it (lane.rs, `pick`).
+            if let Some(offer) = offer.filter(|_| d.name.is_none() && !offer_refused(words, asked)) {
+                let question = say(lang, ASK_NAME_AS).replace("{n}", &capital(&offer));
+                if crate::lane::pick(cfg, me, &question, std::slice::from_ref(&offer), words) == Some(0) {
+                    d.name = Some(offer);
+                }
+            }
             if d.name.is_none() && offer_refused(words, asked) {
                 ask("name", &d, lang, me, json!({}));
                 return tell(say(lang, ASK_NAME), "asked again what to call it");
@@ -1250,6 +1260,16 @@ pub fn answer(_cfg: &Cfg, asked: &Value, words: &str, lang: Option<&str>, me: Op
                     _ => new_group(words).map(Place::Group),
                 },
             };
+            // Neither: the small model picks among the folders offered and the top, or none
+            // (lane.rs, `pick`), before the question is asked again.
+            let place = place.or_else(|| {
+                let root = root.as_deref()?;
+                let mut options = groups(root);
+                let question = where_line(root, d.name.as_deref().unwrap_or(""), &options, lang);
+                options.push(TOP_OPTION.to_string());
+                let i = crate::lane::pick(cfg, me, &question, &options, words)?;
+                Some(if i + 1 == options.len() { Place::Top } else { Place::Group(options[i].clone()) })
+            });
             match (place, root) {
                 (Some(place), _) => {
                     d.place = Some(match place {

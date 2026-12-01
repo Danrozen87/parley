@@ -251,6 +251,13 @@ impl Session {
                 "steer",
                 "pending",
                 "drop",
+                // The strip's list of sessions, news said (fleet.rs), words from another
+                // session on their way in, and the last "the microphone is off" (front.rs,
+                // listen.rs).
+                "picker",
+                "told",
+                "elsewhere",
+                "deafhint",
             ];
             for kind in kinds {
                 let _ = fs::remove_file(self.path(kind));
@@ -497,6 +504,9 @@ fn handle(role: Option<&str>, traced: &std::cell::Cell<Option<(String, Instant)>
                 Some(name) => {
                     let Some(_voice) = Lock::wait(VOICE, VOICE_WAIT) else { return 0 };
                     st.voiced();
+                    // Said once: the session in front does not say it again, and "take me
+                    // there" goes there for a moment (front.rs).
+                    crate::fleet::announced(&st.sid);
                     engines::speak(&cfg, &mut None, &format!("{name}: {}", t(lang, Msg::Approval)), lang, &mut crate::stopping);
                     st.voiced();
                 }
@@ -866,11 +876,14 @@ fn turn(st: &Session, cfg: &Cfg, v: &Value, failed: bool) -> i32 {
     }
     // A session not in front says only its closing line, with its name before it, and only
     // when no other session spoke up unasked in the last 20 seconds (fleet.rs). The front
-    // session is not named. A line not said stays news for "what needs me?".
+    // session is not named. A line not said stays news for "what needs me?", and the session
+    // in front says it in a quiet moment (listen.rs). Said or not, the microphone stays
+    // where it is: "take me there" moves the voice here (front.rs).
     let prefix = crate::fleet::prefix(st);
     if let Some(name) = &prefix {
         if !say.is_empty() && crate::fleet::unprompted_slot() {
             say = format!("{name}: {say}");
+            crate::fleet::announced(&st.sid);
         } else {
             say.clear();
         }

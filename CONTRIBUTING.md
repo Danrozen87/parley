@@ -56,7 +56,7 @@ keys of the tests), and runs `install.sh` in Debian, Ubuntu and Fedora container
 
 ## How the tests run without hardware
 
-`cargo test --release` runs about 370 tests: unit tests in the files of `engine/src`, and
+`cargo test --release` runs about 450 tests: unit tests in the files of `engine/src`, and
 end-to-end tests in `engine/tests` that run the real `parley` binary as Claude Code does.
 
 - `engine/tests/common/mod.rs` gives each end-to-end test a folder of its own in the

@@ -49,8 +49,8 @@ sentence.";
 
 const JUDGE: &str = "\
 You are the judgement of a hands-free voice mode for a coding assistant. The user is listening and talking, not watching the screen. Messages come in \
-twelve shapes. A <step>, an <answer>, a <recall> and a <closed> get exactly one word in reply; a <check>, a <checkin>, an <off>, a <wake>, a \
-<fleet> and a <narrate> a short line; a <target> and a <start> one line in the form given below.
+thirteen shapes. A <step>, an <answer>, a <recall> and a <closed> get exactly one word in reply; a <check>, a <checkin>, an <off>, a <wake>, a \
+<fleet> and a <narrate> a short line; a <target> and a <start> one line in the form given below; a <choose> one of the choices it lists, or none.
 
 A message with a <step> asks whether a step the assistant is about to take, given in its own words, is worth saying aloud:
 say: the listener would want to hear this now. The step changes something outside the working files or something hard to undo (deploy, push, publish, \
@@ -138,11 +138,23 @@ cue on every line stops meaning anything. [calm] when the line asks something of
 [excited, yet subdued] when the material shows that something really worked; [sigh of relief], rarely, when a long wait is plainly over. [brief pause] \
 may stand once inside a line, before the part that matters. Never any other cue, and nothing else in square brackets.
 
-A message with a <target> gives the names of the coding sessions open on the user's machine, in <sessions>, and one sentence the user said, as \
-speech-to-text, in <heard>. If the sentence says which session it is for (by its name, a nickname, a name misheard by speech-to-text, or \"the other \
-one\"), reply with one line: that session's name exactly as listed, a colon, and the request as it should reach that session, in the user's words, \
-without the part that names the session. Otherwise reply with the single word none. A sentence that only mentions a name in passing, or talks about a \
-project rather than to it, is none: a request sent to the wrong session does work nobody asked for there.
+A message with a <target> gives the names of the coding sessions open on the user's machine, in <sessions>, the one the user is talking to now in \
+<current> (empty when none), and one sentence the user said, as speech-to-text, in <heard>. A session may be named by its name, a nickname, a name \
+misheard by speech-to-text, or as \"the other one\" (one that is not <current>). Reply with exactly one line in one of these forms:
+move | <name>: the user wants to talk to that session from now on: switch to it, go over to it, be taken to it, talk to it, go back to it (\"switch \
+to shop\", \"take me to the parley one\", \"let me talk to the other one\", \"byt till shop\"). <name> is the session's name exactly as listed.
+tell | <name> | <request>: the sentence is a request for that session, to be passed on while the user stays where they are (\"tell shop to run the \
+tests\", \"in shop, bump the version\", \"ask the other one whether the build passed\"). <request> is the request as it should reach that session, \
+in the user's words, without the part that names the session.
+list: the user wants to hear which sessions there are, or to switch without saying to which.
+none: anything else. A sentence that only mentions a name in passing, talks about a project rather than to it, or is for <current> is none: a \
+request sent to the wrong session does work nobody asked for there, so when in doubt the answer is none.
+
+A message with a <choose> comes after the voice mode asked the user a question with a few choices: the question in <question>, the choices in \
+<options>, one per line, and what the user answered, as speech-to-text, in <choose>. Reply with the one choice the answer picks, exactly as listed, or \
+the single word none. An answer picks a choice when it names it, by a nickname or a name misheard by speech-to-text, agrees to the one choice offered \
+(\"sure, go with that\"), or points at it (\"the first one\", \"the one that's waiting\"). An answer that picks none, picks more than one, or that you \
+cannot place is none: a wrong pick does something the user did not choose.
 
 A message with a <start> gives the names of the coding sessions open on the user's machine in <open>, the names of other project folders on the \
 machine that have no session open in <projects>, a language in <language>, whether work may be started there in <changes> (allowed or not \
@@ -509,11 +521,25 @@ pub fn fleet_words(st: &Session, facts: &str, lang: Option<&str>, budget: Durati
     spoken_line(&line, 34, 260, false).filter(|_| began.elapsed() <= budget)
 }
 
-/// Which open session a sentence names, in words the rules do not know: the name as
-/// listed, and the request for it. None for none, and when there is no answer in time.
-pub fn target(st: &Session, names: &[String], heard: &str, budget: Duration) -> Option<(String, String)> {
+/// What the lane read in a sentence that may be about the open sessions (front.rs).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Aim {
+    /// Talk to this session from now on: its name as listed.
+    Move(String),
+    /// Hand this request to that session; the voice stays.
+    Tell(String, String),
+    /// Name the sessions and ask which.
+    List,
+    /// Not about the sessions.
+    None,
+}
+
+/// Which open session a sentence is about, in words the rules do not know, and whether it
+/// moves the voice there or hands it a request. `current` is the session that heard it.
+/// None when there is no answer in time or none in the expected form.
+pub fn target(st: &Session, names: &[String], current: Option<&str>, heard: &str, budget: Duration) -> Option<Aim> {
     let began = Instant::now();
-    let question = format!("<sessions>\n{}\n</sessions>\n<heard>\n{heard}\n</heard>", names.join("\n"));
+    let question = format!("<sessions>\n{}\n</sessions>\n<current>\n{}\n</current>\n<heard>\n{heard}\n</heard>", names.join("\n"), current.unwrap_or(""));
     let line = ask_line(st, "target", &question, budget)?;
     if began.elapsed() > budget {
         return None;
@@ -521,13 +547,44 @@ pub fn target(st: &Session, names: &[String], heard: &str, budget: Duration) -> 
     target_line(&line, names)
 }
 
-/// "shop: run the tests" from the lane, checked against the names it was given.
-fn target_line(raw: &str, names: &[String]) -> Option<(String, String)> {
+/// "move | shop", "tell | shop | run the tests", "list" or "none" from the lane, checked
+/// against the names it was given.
+fn target_line(raw: &str, names: &[String]) -> Option<Aim> {
     let first = raw.lines().find(|l| !l.trim().is_empty())?.trim().trim_matches(['"', '\'', '`']);
-    let (name, rest) = first.split_once(':')?;
-    let name = names.iter().find(|n| text::fold(n) == text::fold(name))?;
-    let rest = rest.trim();
-    (!rest.is_empty() && !text::fold(rest).is_empty()).then(|| (name.clone(), rest.to_string()))
+    let parts: Vec<&str> = first.split('|').map(str::trim).collect();
+    let listed = |name: &str| names.iter().find(|n| text::fold(n) == text::fold(name)).cloned();
+    match text::fold(parts[0]).as_str() {
+        "none" if parts.len() == 1 => Some(Aim::None),
+        "list" if parts.len() == 1 => Some(Aim::List),
+        "move" if parts.len() == 2 => Some(Aim::Move(listed(parts[1])?)),
+        "tell" if parts.len() == 3 && !text::fold(parts[2]).is_empty() => Some(Aim::Tell(listed(parts[1])?, parts[2].to_string())),
+        _ => None,
+    }
+}
+
+/// The last resort for an answer to one of parley's questions that the rules could not read
+/// (front.rs, new_project.rs): which of `options` it picks, as the small model reads it.
+/// None for none, and when there is no lane or no answer in time; the caller then asks
+/// again. Asked of the lane of `me`, of the session in front, or the standby's own.
+pub fn pick(cfg: &Cfg, me: Option<&Session>, question: &str, options: &[String], answer: &str) -> Option<usize> {
+    if !wanted(cfg) || options.is_empty() || text::fold(answer).is_empty() {
+        return None;
+    }
+    let st = crate::standby::lane_session(&crate::fleet::members(), me)?;
+    let budget = Duration::from_millis(cfg.num("lane_budget_ms", 200.0, 5000.0).min(1500.0) as u64);
+    let began = Instant::now();
+    let asked = format!("<question>\n{question}\n</question>\n<options>\n{}\n</options>\n<choose>\n{answer}\n</choose>", options.join("\n"));
+    let line = ask_line(&st, "choose", &asked, budget)?;
+    let picked = choose_line(&line, options).filter(|_| began.elapsed() <= budget);
+    // Which place in the list, never the words.
+    log(&format!("the small model read an answer parley could not: {}", picked.map_or("none".to_string(), |i| format!("choice {}", i + 1))));
+    picked
+}
+
+/// The choice the lane named, as listed; None for none or anything else.
+fn choose_line(raw: &str, options: &[String]) -> Option<usize> {
+    let first = text::fold(raw.lines().find(|l| !l.trim().is_empty())?.trim().trim_matches(['"', '\'', '`', '.']));
+    options.iter().position(|o| text::fold(o) == first)
 }
 
 /// What the lane read in a sentence that may ask for something in a project nobody has
@@ -1010,8 +1067,12 @@ mod tests {
             "the shop project has a bug in the cart, I read about it",
             "run the tests",
             "säg åt parley-grejen att köra testerna",
+            "let me talk to the shop thing",
+            "jag vill prata med anteckningarna",
+            "what have I got open",
+            "hop over to the other one",
         ] {
-            let q = format!("<sessions>\n{}\n</sessions>\n<heard>\n{heard}\n</heard>", names.join("\n"));
+            let q = format!("<sessions>\n{}\n</sessions>\n<current>\nparley\n</current>\n<heard>\n{heard}\n</heard>", names.join("\n"));
             let began = Instant::now();
             let raw = model.ask(&q, Duration::from_secs(20)).unwrap_or_else(|e| e);
             println!("REAL target | {heard} | {raw:?} -> {:?} | {} ms", target_line(&raw, &names), began.elapsed().as_millis());
@@ -1113,13 +1174,39 @@ mod tests {
         }
         assert_eq!(spoken_line("[calm] I'm here, go ahead.", 8, 60, false).as_deref(), Some("[calm] I'm here, go ahead."));
         let names = vec!["shop".to_string(), "parley".to_string()];
-        assert_eq!(target_line("shop: run the tests\n", &names), Some(("shop".into(), "run the tests".into())));
-        assert_eq!(target_line("Parley: bump the version", &names), Some(("parley".into(), "bump the version".into())));
-        for none in ["none", "notes: run it", "shop:", "the shop one"] {
-            assert_eq!(target_line(none, &names), None, "{none}");
+        assert_eq!(target_line("tell | shop | run the tests\n", &names), Some(Aim::Tell("shop".into(), "run the tests".into())));
+        assert_eq!(target_line("Tell | Parley | bump the version", &names), Some(Aim::Tell("parley".into(), "bump the version".into())));
+        assert_eq!(target_line("move | Shop", &names), Some(Aim::Move("shop".into())));
+        assert_eq!(target_line("list", &names), Some(Aim::List));
+        assert_eq!(target_line("none", &names), Some(Aim::None));
+        for unusable in ["tell | notes | run it", "tell | shop |", "move | notes", "shop: run the tests", "the shop one", "move"] {
+            assert_eq!(target_line(unusable, &names), None, "{unusable}");
         }
-        for rule in ["<wake>", "<fleet>", "<target>", "<closed>", "single word none", "never a session it does not name", "when in doubt the answer is unsure"]
-        {
+        for rule in [
+            "<wake>",
+            "<fleet>",
+            "<target>",
+            "<current>",
+            "<closed>",
+            "<choose>",
+            "single word none",
+            "never a session it does not name",
+            "when in doubt the answer is unsure",
+        ] {
+            assert!(JUDGE.contains(rule), "{rule}");
+        }
+    }
+
+    #[test]
+    fn a_loose_answer_is_one_of_the_choices_as_listed_or_none() {
+        let options = vec!["shop".to_string(), "lab parley".to_string(), "the top".to_string()];
+        assert_eq!(choose_line("shop\n", &options), Some(0));
+        assert_eq!(choose_line("\"Lab parley.\"", &options), Some(1));
+        assert_eq!(choose_line("the top", &options), Some(2));
+        for none in ["none", "", "notes", "shop and lab parley", "I think shop"] {
+            assert_eq!(choose_line(none, &options), None, "{none}");
+        }
+        for rule in ["<options>", "picks more than one", "a wrong pick does something the user did not choose"] {
             assert!(JUDGE.contains(rule), "{rule}");
         }
     }
@@ -1162,7 +1249,7 @@ mod tests {
             "<changes>",
             "When it could be a question or a change, it is a question",
             "it is none",
-            "twelve shapes",
+            "thirteen shapes",
             "asks for one to be made",
             "it should be called My Presentation",
         ] {

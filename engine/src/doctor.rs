@@ -99,6 +99,10 @@ pub fn switch(sid: Option<&str>, what: Option<&str>) -> i32 {
         Some("recap") => crate::recap::spawn(&st, None, None),
         // The reply style (replies.rs); it keeps its own row in the record.
         Some(mode @ ("compact" | "standard")) => crate::replies::switch(&st, &cfg, mode == "compact", "strip"),
+        // The strip's sessions label: its list of sessions opens or closes (front.rs).
+        Some("sessions") => crate::front::toggle_picker(&st),
+        // A row of that list: the voice moves to this session, as "switch to shop" does.
+        Some("front") => crate::front::click(&st, &cfg),
         _ => return 1,
     }
     if let Some(switched @ ("mute" | "unmute" | "mic-off" | "mic-on" | "off" | "on")) = what {
@@ -126,7 +130,7 @@ pub fn link(text: &str) -> Option<(String, String)> {
     let path = rest[end..].split(['?', '#']).next().unwrap_or("");
     let parts: Vec<String> = path.split('/').filter(|p| !p.is_empty()).map(unescape).collect::<Option<_>>()?;
     let fine = |p: &String| !p.is_empty() && p.chars().all(|c| c.is_alphanumeric() || matches!(c, '-' | '_'));
-    let switches = ["mute", "unmute", "mic-off", "mic-on", "off", "on", "wake", "drop", "recap", "compact", "standard"];
+    let switches = ["mute", "unmute", "mic-off", "mic-on", "off", "on", "wake", "drop", "recap", "compact", "standard", "sessions", "front"];
     (parts.len() == 2 && parts.iter().all(fine) && switches.contains(&parts[1].as_str())).then(|| (parts[0].clone(), parts[1].clone()))
 }
 

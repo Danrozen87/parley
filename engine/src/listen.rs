@@ -319,6 +319,60 @@ enum Open {
     /// "Mute my voice?" or "Switch the microphone off?", after "be quiet" or "mic off" heard
     /// on the open floor without the name.
     Switch(Local),
+    /// "Shop is waiting for you.", said here in a quiet moment: "take me there", "switch" or
+    /// "yes" moves the voice to that session (front.rs).
+    News(String),
+}
+
+/// How long after another session's news, said here, a "yes" moves the voice there.
+const NEWS_WAIT: Duration = Duration::from_secs(10);
+/// How often "the microphone is off" is said at most, when the name is heard with it off.
+const DEAF_HINT_EVERY: Duration = Duration::from_secs(120);
+
+/// What came of a request about the sessions (front.rs): its line is said, or with this
+/// session muted a sound stands for it. True when the voice moved to another session, and
+/// this listener lets go (`let_go`).
+fn front_done(st: &Session, cfg: &Cfg, ears: &mut Ears, lang: Option<&str>, done: &crate::front::Done) -> bool {
+    if let Some(line) = &done.line {
+        if crate::surface::muted(st) && !done.asks {
+            ears.chime(cfg, Chime::Heard);
+        } else {
+            speak_line(st, cfg, ears, lang, line);
+        }
+        record::parley(st, cfg, "receipt", line);
+    }
+    done.moved
+}
+
+/// The voice is with another session now: this listener goes quiet and gives up the
+/// microphone. Messages held for the end of the turn stay held (`keep`). A sentence held for
+/// "a new project?" and let go a moment ago (`released`) goes on now, as it would have, so
+/// that moving the voice never loses it.
+#[allow(clippy::too_many_arguments)]
+fn let_go(
+    st: &Session,
+    cfg: &Cfg,
+    ears: Ears,
+    lock: Option<Lock>,
+    mut queue: Queue,
+    released: Option<String>,
+    working: bool,
+    parent: u32,
+    lang: Option<&str>,
+    transcript: Option<&str>,
+) -> i32 {
+    log("the voice moved to another session: this listener lets go of the microphone");
+    drop(ears);
+    hooks::release(lock);
+    if let Some(text) = released.filter(|t| queue.remove(t)) {
+        let lead = if working { Lead::Steer } else { Lead::Turn };
+        let held = queue.take();
+        return deliver(st, cfg, lead, &text, &held, &live::Job { st, lang, said: "", prev: None, transcript, receipt: None });
+    }
+    if queue.items.is_empty() {
+        return 0;
+    }
+    keep(st, cfg, queue, parent, lang, transcript)
 }
 
 /// How long a "Switch voice mode off?" waits for its yes. With none, voice mode stays on.
@@ -663,12 +717,24 @@ fn keep(st: &Session, cfg: &Cfg, mut queue: Queue, parent: u32, lang: Option<&st
 /// Returns the process exit code: 2 delivers stderr to Claude, 0 ends quietly.
 pub fn converse(st: &Session, cfg: &Cfg, mode: Mode, say: Option<String>, brief: &Brief) -> i32 {
     let transcript = brief.transcript;
+    // One session is in front, and the words go to it (front.rs). While its own listener has
+    // the microphone, a session behind it says its closing line and takes the microphone only
+    // when nobody has it, and while it works does not listen at all, so that the voice, once
+    // moved away, stays away. With nobody listening, a session at work listens as it always
+    // did: "Claude, stop" must always be able to reach it (fleet.rs, `behind`).
+    let behind = crate::fleet::behind(st);
     let lock = match mode {
+        Mode::Turn if behind => hooks::try_mic(&st.sid),
         Mode::Turn => hooks::take_mic(&st.sid),
-        // Someone already listens: fine. The standby is not someone: it steps aside.
-        Mode::Work => {
-            hooks::try_mic(&st.sid).or_else(|| hooks::mic_holder().filter(|(_, sid)| sid == crate::standby::SID).and_then(|_| hooks::take_mic(&st.sid)))
-        }
+        Mode::Work if behind => None,
+        // Someone already listens: fine. The standby is not someone: it steps aside, and so
+        // does a session behind this one that took the microphone while it was free, unless
+        // it is asking one of Claude Code's prompts aloud.
+        Mode::Work => hooks::try_mic(&st.sid).or_else(|| {
+            hooks::mic_holder()
+                .filter(|(_, sid)| sid == crate::standby::SID || (*sid != st.sid && Session::new(sid).is_some_and(|other| !ask::open(&other))))
+                .and_then(|_| hooks::take_mic(&st.sid))
+        }),
     };
     sweep(cfg);
     // A turn's reply is spoken even if the microphone cannot be had; a working listener
@@ -815,6 +881,8 @@ pub fn converse(st: &Session, cfg: &Cfg, mode: Mode, say: Option<String>, brief:
     // The settings to transcribe with while the microphone is switched off (below).
     let mut deaf_cfg: Option<Cfg> = None;
     let mut lock = lock;
+    // When another session's news was last looked for (fleet.rs, `untold`).
+    let mut news_checked = Instant::now();
     loop {
         // One of Claude Code's prompts is being asked aloud and wants the microphone for its
         // answer (ask.rs). Lend it, and listen again the moment the prompt is answered: the
@@ -990,6 +1058,30 @@ pub fn converse(st: &Session, cfg: &Cfg, mode: Mode, say: Option<String>, brief:
                 if let Some((Open::Asked(text), _)) = window.take() {
                     queue.push(text);
                     ears.say(st, cfg, lang, Msg::Queued);
+                }
+            }
+            // "Which one?" went unanswered: nothing was done, and a light sign says so.
+            if !ears.vad.talking() && crate::front::lapsed(cfg, Some(&st.sid)) {
+                ears.chime(cfg, Chime::Ready);
+            }
+            // Another session waits for the user or finished, and nobody has said so: the
+            // session in front says it once, in a quiet moment, and for a few seconds "take
+            // me there", "switch" or "yes" moves the voice there (front.rs).
+            let asking = window.as_ref().is_some_and(|(_, until)| Instant::now() < *until);
+            let quiet_here = !ears.vad.talking() && !asking && pending.is_empty() && last_heard.elapsed() > Duration::from_secs(4);
+            if news_checked.elapsed() > Duration::from_secs(2) && quiet_here && opened.elapsed() > Duration::from_secs(4) {
+                news_checked = Instant::now();
+                let free = !crate::surface::muted(st) && !crate::surface::deaf(st) && !Lock::busy(VOICE) && crate::jobs::quiet();
+                let all = if free && crate::fleet::in_front(st) { crate::fleet::members() } else { Vec::new() };
+                if let Some(i) = crate::fleet::untold(&all, &st.sid).filter(|_| crate::fleet::unprompted_slot()) {
+                    let line = crate::fleet::news_line(&all[i], lang);
+                    log("said another session's news in a quiet moment"); // that it was said, never whose or its words
+                    crate::fleet::announced(&all[i].sid);
+                    speak_line(st, cfg, &mut ears, lang, &line);
+                    record::parley(st, cfg, "notice", &line);
+                    // Only "take me there" or "switch" is taken as about it; a "yes" goes where
+                    // it would have gone without the news, so nothing is armed by it.
+                    window = Some((Open::News(all[i].sid.clone()), Instant::now() + NEWS_WAIT));
                 }
             }
         }
@@ -1176,6 +1268,15 @@ pub fn converse(st: &Session, cfg: &Cfg, mode: Mode, say: Option<String>, brief:
             }
             let words = text::fold(&said).split(' ').filter(|w| !w.is_empty()).count();
             log(&format!("heard something with the microphone switched off: dropped ({words} words, {} characters)", said.chars().count()));
+            // Spoken to plainly by name, and not answered for two minutes: one short line on
+            // how to switch it on, so that the silence is never all there is. Nothing of what
+            // was said is acted on or kept; this is the only answer.
+            let hinted = st.at("deafhint").and_then(|at| at.elapsed().ok()).is_some_and(|age| age < DEAF_HINT_EVERY);
+            if route::clearly_named(&said, &wake_words) && !hinted {
+                let _ = crate::os::touch(&st.path("deafhint"));
+                log("the name was heard with the microphone switched off: said how to switch it on");
+                notice(st, cfg, &mut ears.spk, lang, Msg::MicIsOff);
+            }
             ears.settle();
             continue;
         }
@@ -1215,6 +1316,24 @@ pub fn converse(st: &Session, cfg: &Cfg, mode: Mode, say: Option<String>, brief:
                 }
                 if plan.asks() {
                     armed_until = Instant::now() + Duration::from_secs(8);
+                }
+                continue;
+            }
+        }
+
+        // 0. The answer to "Which one?" about the sessions, asked here or by the standby
+        // (front.rs). Something else said in its place goes on below as it would have.
+        if crate::front::asked_here(&st.sid) {
+            if let Some(done) = crate::front::answer(cfg, &said, &wake_words, lang, Some(st)) {
+                (strangers, checks.0) = (0, 0);
+                spoke_to_us = Instant::now();
+                row.route = record::route::ANSWER;
+                row.keep();
+                if front_done(st, cfg, &mut ears, lang, &done) {
+                    return let_go(st, cfg, ears, lock.take(), queue, released.take(), mode == Mode::Work || st.working(), parent, lang, transcript);
+                }
+                if done.asks {
+                    armed_until = Instant::now() + crate::front::ANSWER_FOR;
                 }
                 continue;
             }
@@ -1314,6 +1433,20 @@ pub fn converse(st: &Session, cfg: &Cfg, mode: Mode, say: Option<String>, brief:
                     follow::set(&root, answer == Reply::Yes);
                     ears.say(st, cfg, lang, if answer == Reply::Yes { Msg::FollowOn } else { Msg::FollowOff });
                     continue;
+                }
+                // "Shop is waiting for you." and then "take me there", "switch" or "yes".
+                (Open::News(sid), _) if Instant::now() < until && crate::front::goes(&said, &wake_words) => {
+                    let all = crate::fleet::members();
+                    if let Some(m) = all.iter().find(|m| m.sid == sid) {
+                        strangers = 0;
+                        row.keep();
+                        log("the voice moves to the session whose news was just said");
+                        let done = crate::front::go(cfg, m, lang, Some(st), "voice");
+                        if front_done(st, cfg, &mut ears, lang, &done) {
+                            return let_go(st, cfg, ears, lock.take(), queue, released.take(), mode == Mode::Work || st.working(), parent, lang, transcript);
+                        }
+                        continue;
+                    }
                 }
                 // Not an answer. A message waiting on "now, or after this?" goes after.
                 (Open::Asked(text), _) => queue.push(text),
@@ -1572,6 +1705,47 @@ pub fn converse(st: &Session, cfg: &Cfg, mode: Mode, say: Option<String>, brief:
                 return landed(cfg, &mut ears, !open_floor, code);
             }
         }
+        // "Switch to shop", "which sessions do I have?", "tell shop to run the tests": the open
+        // sessions, moved between and spoken to from here (front.rs), never sent to Claude.
+        // Only words said to Claude (by name, or on an open floor) can do that: anything else
+        // heard is never an instruction for another session, nor a reason to move the voice.
+        // Loose wording gets the small model's reading, when the rules saw a sign that
+        // sessions are meant. "Claude, stop" with this session not at work stops the one that
+        // is.
+        if command.is_none() && to_us {
+            let all = crate::fleet::members();
+            let stop = (!working && route::bare_stop(&said, &wake_words)).then(|| crate::front::stop_plan(&all, Some(&st.sid))).flatten();
+            let plan = stop.or_else(|| crate::front::read(&said, &all, &wake_words, Some(st), true));
+            let plan = plan.or_else(|| crate::front::by_lane(cfg, &said, &wake_words, &all, Some(st)));
+            if let Some(plan) = plan {
+                (strangers, checks.0) = (0, 0);
+                spoke_to_us = Instant::now();
+                row.route = if plan.tells() { record::route::ELSEWHERE } else { record::route::COMMAND };
+                row.keep();
+                log(&format!("a request about the sessions: {}", plan.kind()));
+                let done = crate::front::act(cfg, &plan, &all, lang, Some(st), false);
+                if front_done(st, cfg, &mut ears, lang, &done) {
+                    return let_go(st, cfg, ears, lock.take(), queue, released.take(), mode == Mode::Work || st.working(), parent, lang, transcript);
+                }
+                if done.asks {
+                    armed_until = Instant::now() + crate::front::ANSWER_FOR;
+                }
+                continue;
+            }
+            // "What needs me?" with more than one session open: answered here from their
+            // state, as the standby answers it, and never sent to Claude.
+            if to_us && crate::fleet::question(&said, &wake_words) == Some(crate::fleet::Ask::Needs) && crate::fleet::ranked(&all).len() > 1 {
+                strangers = 0;
+                spoke_to_us = Instant::now();
+                row.route = record::route::COMMAND;
+                row.keep();
+                st.voiced();
+                crate::standby::answer(cfg, &mut ears.spk, &all, crate::fleet::Ask::Needs, lang, Instant::now(), Some(st));
+                st.voiced();
+                ears.settle();
+                continue;
+            }
+        }
         // "Claude, in the shop repo, why did the tests fail?": a question for a project nobody
         // has open is looked into in the background (jobs.rs), and never reaches this session.
         // Only said with the name, or as the answer to "shop or shop admin?".
@@ -1787,6 +1961,11 @@ impl<'a> Floor<'a> {
             };
             if waited.elapsed() > Duration::from_millis(300) {
                 log(&format!("a prompt waited {} ms for another voice to finish", waited.elapsed().as_millis()));
+            }
+            // Asked with the session's name in front: the session in front does not say again
+            // that this one waits (fleet.rs, `untold`).
+            if named.is_some() {
+                crate::fleet::announced(&st.sid);
             }
             st.voiced();
             self.ears.vad.onset_db = 18.0;

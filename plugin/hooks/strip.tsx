@@ -8,11 +8,16 @@
 // surface it is drawn on, the layout, and whether Claude is at work. Parley's fleet
 // (engine/src/fleet.rs) is built from these, so "Claude, what needs me?" knows every
 // session, and words for one session can reach it through its inbox.
+//
+// With more than one session open, the left end of the row says how many and where the
+// voice is (`⇄ 3 sessions · voice in shop`), and which one needs the user. A click on it
+// lists the sessions with their state above the row; a click on one moves the voice there,
+// as "switch to shop" does (engine/src/front.rs).
 
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderElement } from 'claude-code'
 
-import type { Fleet, Meter, Pending, Recap, Strip } from '../types'
+import type { Fleet, FleetMember, Meter, Pending, Recap, Strip } from '../types'
 import { hideCues } from './cues'
 
 const OFF: Strip = { on: false, muted: false, micOff: false, recapping: false, offByVoice: false }
@@ -32,6 +37,11 @@ const fleet = atom({ plugin: 'parley', key: 'fleet' } as const, ALONE)
 // for Claude Code to be free. Each goes the moment it arrives.
 const pending = atom({ plugin: 'parley', key: 'pending' } as const, [] as Pending)
 const SHOWN = 3
+// The list of sessions under the label: open while `<session>.picker` holds the time it was
+// opened, for half a minute. A click on the label opens it: here in the fullscreen layout, by
+// `parley switch <session> sessions` from the link on the main screen.
+const picking = atom({ plugin: 'parley', key: 'picking' } as const, false)
+const PICKER_MS = 30_000
 // What the last drawing knew, for the presence record: the layout and whether Claude works.
 let lastFullscreen: boolean | undefined
 let lastWorking = false
@@ -224,15 +234,50 @@ async function look($: EngineInterface): Promise<void> {
     await update($, pending, () => waiting)
   }
 
+  const open = await pickerOpen($, base)
+
+  if (open !== (await read($, picking))) {
+    await update($, picking, () => open)
+  }
+
   // Here I am: once a second, what parley's fleet needs to know of this session.
   ticks += 1
   if (ticks % 2 === 0) {
     await announce($, base)
   }
-  // Every three seconds: the other sessions, as parley sees them.
-  if (ticks % 6 === 1) {
+  // Every three seconds: the other sessions, as parley sees them; with the list open, at once.
+  if (ticks % 6 === 1 || open) {
     await lookAround($)
   }
+}
+
+// Whether the list of sessions is open: opened less than half a minute ago, and not closed.
+async function pickerOpen($: EngineInterface, base: string): Promise<boolean> {
+  try {
+    const at = Number((await $.fs.read(`${base}.picker`)).trim())
+    return at > 0 && (await $.clock.now()) - at < PICKER_MS
+  } catch {
+    return false
+  }
+}
+
+// A click on the sessions label in the fullscreen layout: the list opens, or closes.
+async function togglePicker($: EngineInterface): Promise<void> {
+  const base = `${await stateDir($)}/${await $.session.id()}`
+  const open = !(await read($, picking))
+  await $.fs.write(`${base}.picker`, open ? String(await $.clock.now()) : '0')
+  await update($, picking, () => open)
+  if (open) {
+    await lookAround($)
+  }
+}
+
+// A click on a session in the list: the voice moves there, as "switch to shop" does.
+async function goTo($: EngineInterface, to: FleetMember): Promise<void> {
+  await update($, picking, () => false)
+  const ok = await parley($, ['switch', to.sid, 'front'])
+  $.ui.toast(ok ? `Voice in ${to.name}` : 'parley did not answer')
+  await lookAround($)
 }
 
 // The presence record. Whether this terminal has the keyboard is not known here: the mods
@@ -261,7 +306,7 @@ async function lookAround($: EngineInterface): Promise<void> {
     const now = JSON.parse(told) as Fleet
     const was = await read($, fleet)
 
-    if (was.segment !== now.segment || was.front !== now.front || was.standby !== now.standby || was.asleep !== now.asleep || was.count !== now.count) {
+    if (JSON.stringify(was) !== JSON.stringify(now)) {
       await update($, fleet, () => now)
     }
   } catch {
@@ -510,10 +555,39 @@ export const register: Register = on => {
           ))}
         </Box>
       )
-    // The band grows by the messages above the row, only while there are any.
+    const sid = await $.session.id()
+    // The sessions to choose from, above the row while the list is open: the one the voice is
+    // with marked, each with its state, and a click moves the voice there. A button in the
+    // fullscreen layout, a link to parley's helper app on the main screen.
+    const members = others.sessions ?? []
+    const choosing = (await read($, picking)) && members.length > 1
+    const choices = choosing ? (
+      <Box flexDirection="column" width="100%" paddingLeft={2}>
+        {members.map(m => {
+          const row = (
+            <Text dimColor={!m.front} hover={{ scope: `to${m.sid}`, dimColor: false, bold: true }}>
+              {`${m.front ? '▸' : ' '} ${m.name}  `}
+              <Text dimColor>{m.state}</Text>
+            </Text>
+          )
+
+          return fullscreen ? (
+            <Button key={`to${m.sid}`} label={`Talk to ${m.name}`} onPress={() => goTo($, m)}>
+              {row}
+            </Button>
+          ) : (
+            <Link key={`to${m.sid}`} href={`parley://switch/${m.sid}/front`}>
+              {row}
+            </Link>
+          )
+        })}
+      </Box>
+    ) : null
+    // The band grows by the list and the messages above the row, only while there are any.
     const band = (row: RenderElement): RenderElement =>
-      messages ? (
+      choices || messages ? (
         <Box flexDirection="column" width="100%">
+          {choices}
           {messages}
           {row}
         </Box>
@@ -524,20 +598,42 @@ export const register: Register = on => {
     if (!now.on && !now.offByVoice && !sleeping) {
       return messages ?? next(e)
     }
-    // The other sessions, at the left end of the row where the messages are: "3 sessions"
-    // and "shop needs you" as two segments of one group, shaped like the switches but on a
-    // neutral ground, so they sit beside the green and the purple without competing.
-    const halves = others.segment ? others.segment.split(' · ') : []
-    const around =
-      halves.length > 0 ? (
-        <Box paddingLeft={2} gap={1}>
-          {halves.map((half, i) => (
-            <Text key={`half${i}`} backgroundColor={AROUND} dimColor>
-              {` ${half} `}
-            </Text>
-          ))}
-        </Box>
-      ) : null
+    // The other sessions, at the left end of the row where the messages are: how many and
+    // where the voice is, and the one that needs the user, as two segments shaped like the
+    // switches but on a neutral ground, so they sit beside the green and the purple without
+    // competing. Under the pointer their edges show, as the switches' do; a click opens the
+    // list above. An older parley says it all in `segment`.
+    const halves = others.label ? [others.label, ...(others.news ? [others.news] : [])] : others.segment ? others.segment.split(' · ') : []
+    const half = (text: string, i: number) => (
+      <Text key={`half${i}`} backgroundColor={AROUND} dimColor hover={{ scope: 'around', dimColor: false }}>
+        <Text color={AROUND} hover={{ scope: 'around', color: EDGE }}>
+          ▏
+        </Text>
+        {text}
+        <Text color={AROUND} hover={{ scope: 'around', color: EDGE }}>
+          ▕
+        </Text>
+      </Text>
+    )
+    const [first, second] = halves
+    const label = first ? (
+      <Text>
+        {half(first, 0)}
+        {second ? ' ' : ''}
+        {second ? half(second, 1) : ''}
+      </Text>
+    ) : null
+    const around = label ? (
+      <Box paddingLeft={2}>
+        {fullscreen ? (
+          <Button key="sessions" label={choosing ? 'Hide the sessions' : 'Show the sessions'} onPress={() => togglePicker($)}>
+            {label}
+          </Button>
+        ) : (
+          <Link href={`parley://switch/${sid}/sessions`}>{label}</Link>
+        )}
+      </Box>
+    ) : null
     // The label keeps to the left and the switches to the right; alone, the switches stay right.
     const ends = around ? 'space-between' : 'flex-end'
 
@@ -559,7 +655,7 @@ export const register: Register = on => {
               {back}
             </Button>
           ) : (
-            <Link href={`parley://switch/${await $.session.id()}/${what}`}>{back}</Link>
+            <Link href={`parley://switch/${sid}/${what}`}>{back}</Link>
           )}
         </Box>
       )
@@ -669,8 +765,6 @@ export const register: Register = on => {
     // On the main screen the terminal keeps the mouse to itself, but it does open a link:
     // each label is one to parley's helper app, which flips the switch (command-click in
     // iTerm2). The voice is the other way to every switch.
-    const sid = await $.session.id()
-
     return band(
       <Box gap={2} width="100%" justifyContent={ends}>
         {around}

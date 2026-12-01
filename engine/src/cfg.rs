@@ -309,6 +309,14 @@ pub fn config_path() -> PathBuf {
 pub fn state_dir() -> PathBuf {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
     DIR.get_or_init(|| {
+        // A unit test never reads or writes the user's own state: without a directory of
+        // its own named, the test run gets a scratch one.
+        #[cfg(test)]
+        let dir = match std::env::var_os("PARLEY_STATE") {
+            Some(_) => base("PARLEY_STATE", crate::os::state_dir),
+            None => std::env::temp_dir().join(format!("parley-test-{}", std::process::id())),
+        };
+        #[cfg(not(test))]
         let dir = base("PARLEY_STATE", crate::os::state_dir);
         let _ = crate::os::private_dir(&dir);
         dir
@@ -449,10 +457,12 @@ pub enum Msg {
     JobBusy,
     /// The job ended without an answer.
     JobFailed,
+    /// Spoken to by name while the microphone is switched off: how to switch it on.
+    MicIsOff,
 }
 
 impl Msg {
-    pub const ALL: [Msg; 51] = [
+    pub const ALL: [Msg; 52] = [
         Msg::More,
         Msg::Approval,
         Msg::ApiError,
@@ -504,11 +514,12 @@ impl Msg {
         Msg::JobWhich,
         Msg::JobBusy,
         Msg::JobFailed,
+        Msg::MicIsOff,
     ];
 }
 
 /// What parley says in its own voice, in LANGS order.
-const SAY: [[&str; 5]; 51] = [
+const SAY: [[&str; 5]; 52] = [
     ["The rest is on screen.", "Resten finns på skärmen.", "Der Rest steht auf dem Bildschirm.", "La suite est à l'écran.", "El resto está en pantalla."],
     [
         "Claude needs your approval.",
@@ -698,6 +709,13 @@ const SAY: [[&str; 5]; 51] = [
         "Sigo mirando en {}: una pregunta a la vez.",
     ],
     ["{} couldn't find an answer.", "{} hittade inget svar.", "{} hat keine Antwort gefunden.", "{} n'a pas trouvé de réponse.", "{} no encontró una respuesta."],
+    [
+        "The microphone is off. Say mic on to turn it back on.",
+        "Mikrofonen är av. Säg mikrofon på för att slå på den igen.",
+        "Das Mikrofon ist aus. Sag Mikrofon an, um es wieder einzuschalten.",
+        "Le micro est coupé. Dis allume le micro pour le rallumer.",
+        "El micrófono está apagado. Di enciende el micrófono para volver a activarlo.",
+    ],
 ];
 
 pub fn t(lang: Option<&str>, msg: Msg) -> &'static str {

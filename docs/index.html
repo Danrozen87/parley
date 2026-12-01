@@ -393,7 +393,7 @@ tbody th small { display: block; font: inherit; font-weight: 400; color: var(--i
                 <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5v9M5 8l4 4 4-4M3 15.5h12"/></svg>
                 Download Parley
             </a>
-            <span class="ver">Version <span data-version>2.10.0</span>, for macOS</span>
+            <span class="ver">Version <span data-version>2.11.0</span>, for macOS</span>
             <a class="src" href="https://github.com/Danrozen87/parley">Source code</a>
         </div>
 
@@ -445,7 +445,7 @@ tbody th small { display: block; font: inherit; font-weight: 400; color: var(--i
                     <h3>Turn my mic off</h3>
                     <div class="goal-in">
                         <p class="phrase">“Claude, mic off.”</p>
-                        <p>Nothing you say reaches Claude or is kept, and prompts stay on the screen. Parley still listens for one thing: <span class="q">“Mic on.”</span></p>
+                        <p>Nothing you say reaches Claude or is kept, and prompts stay on the screen. Parley still listens for one thing: <span class="q">“Mic on.”</span> Call it by name meanwhile and it says, at most every two minutes, that the microphone is off and how to turn it on.</p>
                         <details class="langs"><summary>In Swedish, German, French and Spanish</summary>
                             <dl>
                                 <dt>Swedish</dt><dd lang="sv"><span class="q">“Claude, mic av.”</span> Back: <span class="q">“Mic på.”</span></dd>
@@ -537,11 +537,27 @@ tbody th small { display: block; font: inherit; font-weight: 400; color: var(--i
                     </div>
                 </div>
 
+                <div class="goal" id="g-switch">
+                    <h3>Switch sessions</h3>
+                    <div class="goal-in">
+                        <p class="phrase">“Switch to shop.”</p>
+                        <p>The voice moves to that session, and its own listener takes the microphone. You hear “You’re with shop now.”, and what it is doing when that matters: “It’s waiting for you.” <span class="q">“The other session”</span> and <span class="q">“back to the last session”</span> work too; a bare “the other one” or “the previous one” stays with the session you are in, since it is as often about code. <span class="q">“Which sessions do I have?”</span> names them with what each is doing and asks which one; answer with a name or “the second one”, no “Claude” needed, or “never mind”. When another session starts waiting for you, Parley says so once, in a quiet moment, and <span class="q">“take me there”</span> goes there.</p>
+                        <details class="langs"><summary>In Swedish, German, French and Spanish</summary>
+                            <dl>
+                                <dt>Swedish</dt><dd lang="sv"><span class="q">“Byt till shop.”</span> <span class="q">“Vilka sessioner har jag?”</span></dd>
+                                <dt>German</dt><dd lang="de"><span class="q">“Wechsle zu shop.”</span> <span class="q">“Welche Sitzungen habe ich?”</span></dd>
+                                <dt>French</dt><dd lang="fr"><span class="q">“Passe à shop.”</span> <span class="q">“Quelles sessions ai-je ?”</span></dd>
+                                <dt>Spanish</dt><dd lang="es"><span class="q">“Cambia a shop.”</span> <span class="q">“¿Qué sesiones tengo?”</span></dd>
+                            </dl>
+                        </details>
+                    </div>
+                </div>
+
                 <div class="goal" id="g-tell">
                     <h3>Another session</h3>
                     <div class="goal-in">
                         <p class="phrase">“Tell the shop one to run the tests.”</p>
-                        <p>A session is named by its folder; one letter off is fine, and “the other one” works with two open. A waiting session gets your words as a prompt, a busy one at its next step. You hear “Shop: on it.”</p>
+                        <p>A session is named by its folder; one letter off is fine in a name of five letters or more, and “ask the other one to ...” works too. “Have the other one ...” and a name that is a folder in the session you are in stay with that session. A waiting session gets your words as a prompt, a busy one at its next step. You hear “Shop: on it.”, and the voice stays where it was.</p>
                         <details class="langs"><summary>In Swedish, German, French and Spanish</summary>
                             <dl>
                                 <dt>Swedish</dt><dd lang="sv"><span class="q">“Säg till shop att köra testerna.”</span></dd>
@@ -805,7 +821,7 @@ tbody th small { display: block; font: inherit; font-weight: 400; color: var(--i
         <h2 id="s-standby">One ear for all sessions</h2>
         <div class="body">
             <p>Each session listens for 30 minutes after the last thing said. After that, or when you switch voice off by voice, one standby keeps the microphone for every session and waits for the name. It starts with your first voice session and ends eight hours after you last used Parley, or at <code>parley off</code>.</p>
-            <p>From the standby you can wake a session (<span class="q">“Claude, wake up”</span>), ask what needs you, and send words to any open session by its folder’s name. A session that is not in front stays quiet while it works; a decision it needs and its closing line are said with its name in front, at most one such line every 20 seconds.</p>
+            <p>From the standby you can wake a session (<span class="q">“Claude, wake up”</span>), ask what needs you, move the voice to a session, and send words to any open session by its folder’s name. One session is in front: the one you last spoke or typed to, and the one your words go to. A session that is not in front stays quiet while it works and leaves the microphone to the one in front; a decision it needs and its closing line are said with its name in front, at most one such line every 20 seconds.</p>
             <p>A project with no session open can be asked about too, from the standby or from any session: <span class="q">“Claude, in the shop repo, why did the tests fail?”</span> Parley starts a Claude in that folder that can only read and search it, and says the answer when it is ready. Say “project” or “repo” with its name: without that word, a place is the open session’s. Only folders Claude Code already knows and trusts, one question at a time. <span class="q">“What’s running?”</span> names it while it works. <code>jobs = off</code> switches this off.</p>
             <p>Work can start the same way, if you switch it on with <code>work_jobs = on</code>: <span class="q">“Claude, in the shop project, add a dark mode toggle.”</span> Parley starts a background session of Claude Code in that folder, with your own settings. It is off until you switch it on. File edits in the folder go ahead without asking, and so do plain file commands there, a delete among them; anything else that would ask for permission waits for you, and Parley says so. It never answers a prompt for you. When it is done you hear what it did. <span class="q">“Claude, open shop”</span> opens it in Terminal or iTerm2 on a Mac, where you can answer it and keep going; <span class="q">“Claude, stop the shop job”</span> stops it. Only folders Claude Code trusts, or a new one Parley made inside your projects folder. One job per project, three at once.</p>
             <p class="soft">With whisper-cli and its model installed (the installer offers them), the standby recognises the name on your computer, and nothing it hears leaves it unless it starts with the name. Without them, utterances of about three seconds or less go to ElevenLabs to find the name, and only for two hours after you last used Parley. <code>parley status</code> says which. <code>standby = off</code> switches the standby off.</p>
@@ -817,7 +833,7 @@ tbody th small { display: block; font: inherit; font-weight: 400; color: var(--i
     <div class="wrap split">
         <h2 id="s-hear">What you hear and see</h2>
         <div class="body">
-            <p>You hear what matters, and the rest stays on the screen. Claude tells you what it understood, gives you a word before anything slow, and reads you the outcome. Decisions, blockers and anything hard to undo are always spoken; routine steps are not, and after a long quiet a short check-in says where things stand. A soft go-ahead sound hands you the floor, and a strip above the prompt shows who is talking, with <code>🎙 mic</code>, <code>🔊 voice</code>, <code>recap</code> and <code>end</code> one click away. So look away from the screen: what needs you will find you.</p>
+            <p>You hear what matters, and the rest stays on the screen. Claude tells you what it understood, gives you a word before anything slow, and reads you the outcome. Decisions, blockers and anything hard to undo are always spoken; routine steps are not, and after a long quiet a short check-in says where things stand. A soft go-ahead sound hands you the floor, and a strip above the prompt shows who is talking, with <code>🎙 mic</code>, <code>🔊 voice</code>, <code>recap</code> and <code>end</code> one click away. With more than one session open, its left end says how many and where the voice is, <code>⇄ 3 sessions · voice in shop</code>; a click lists them with what each is doing, and a click on one moves the voice there. So look away from the screen: what needs you will find you.</p>
         </div>
     </div>
 </section>

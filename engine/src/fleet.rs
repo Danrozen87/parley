@@ -13,7 +13,8 @@
 //!
 //! Whether the terminal of a session has the keyboard is not something the strip can know
 //! (the mods API has no window focus); the front session is the one last spoken to or typed
-//! in (`front`).
+//! in (`front`), or the one the voice was moved to (front.rs). A session behind it leaves
+//! the microphone to it (`behind`), and its news is said once (`announced`, `untold`).
 
 use crate::cfg::{log, state_dir, t, Cfg, Msg, LANGS};
 use crate::hooks::Session;
@@ -312,9 +313,19 @@ pub fn front(all: &[Member]) -> Option<usize> {
     live.iter().copied().max_by_key(|i| (all[*i].asked.unwrap_or(0), all[*i].present(), all[*i].here.unwrap_or(0)))
 }
 
-/// This session is now the one in front.
+/// This session is now the one in front. The one that was is kept as the one before
+/// ("back to the last one", front.rs).
 pub fn set_front(sid: &str) {
-    let _ = fs::write(state_dir().join("front"), sid);
+    let path = state_dir().join("front");
+    if let Some(was) = read(&path).map(|s| s.trim().to_string()).filter(|was| !was.is_empty() && was != sid) {
+        let _ = fs::write(state_dir().join("front.last"), was);
+    }
+    let _ = fs::write(path, sid);
+}
+
+/// The session that was in front before the one in front now, if any.
+pub fn last_front() -> Option<String> {
+    read(&state_dir().join("front.last")).map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
 }
 
 /// Should this session speak as the one in front? Yes when it is, and when it is the only
@@ -323,6 +334,18 @@ pub fn in_front(st: &Session) -> bool {
     let all = members();
     let live = all.iter().filter(|m| m.live()).count();
     live < 2 || front(&all).is_none_or(|i| all[i].sid == st.sid)
+}
+
+/// Is another open session in front, and is its own listener holding the microphone right
+/// now? The words then go to that one, and this one leaves the microphone to it (listen.rs,
+/// `converse`). Only then: with nobody listening (the one in front reached its idle cap,
+/// sleeps while the standby listens, or was closed), a session at work listens as it always
+/// did, so that "Claude, stop" can always reach it.
+pub fn behind(st: &Session) -> bool {
+    let Some((_, holder)) = crate::hooks::mic_holder() else { return false };
+    let all = members();
+    let live = all.iter().filter(|m| m.live()).count();
+    live >= 2 && front(&all).is_some_and(|i| all[i].sid != st.sid && all[i].voice != Voice::Off && all[i].sid == holder)
 }
 
 /// The name to put before a line from a session that is not in front.
@@ -349,10 +372,22 @@ pub fn unprompted_slot() -> bool {
 /// The user typed or spoke a prompt to this session: it is in front, and has been asked.
 /// Not the first prompt of a work job's background session, which parley gave it and the
 /// user is not in (work.rs); its hooks note it like any other when the plugin runs there.
+/// Nor words handed to it from another session's listener ("tell shop to ...", front.rs):
+/// the voice stays where it was (`<session>.elsewhere`, written by `deliver`).
 pub fn asked(st: &Session, how: &str) {
+    let from_elsewhere = st.at("elsewhere").and_then(|at| at.elapsed().ok()).is_some_and(|age| age < ELSEWHERE_FOR);
+    let _ = fs::remove_file(st.path("elsewhere"));
+    note_asked(st, how, !from_elsewhere);
+}
+
+/// How long the mark lasts that a session's next prompt came from another session: the
+/// strip submits the words within a second or two.
+const ELSEWHERE_FOR: Duration = Duration::from_secs(20);
+
+fn note_asked(st: &Session, how: &str, front: bool) {
     let _ = fs::write(st.path("asked"), format!("{} {how}", now_ms()));
     st.note_pid();
-    if !crate::jobs::just_started_work(&st.sid) {
+    if front && !crate::jobs::just_started_work(&st.sid) {
         set_front(&st.sid);
     }
 }
@@ -641,6 +676,70 @@ fn line_for(m: &Member, lang: Option<&str>) -> String {
     }
 }
 
+// ───────────────────────── news from a session not in front ─────────────────────────
+
+/// News older than this is not said unasked: "what needs me?" still has it.
+const NEWS_FRESH_MS: u64 = 10 * 60 * 1000;
+/// How long after news was said "take me there", "switch" or "yes" goes there (front.rs).
+pub const GO_FOR_MS: u64 = 25_000;
+
+/// What a session has for the user, as a key that changes with each new thing: a wait that
+/// began, a reply that came. None when it has nothing.
+fn news_key(m: &Member) -> Option<String> {
+    match m.state {
+        State::Waiting(_) => Some(format!("w{}", m.waiting_since.unwrap_or(0))),
+        State::Finished => Some(format!("f{}", m.replied.as_ref().map_or(0, |r| r.0))),
+        _ => None,
+    }
+}
+
+/// A session's news was said, by itself with its name in front or by the session in front:
+/// it is not said again (`<session>.told`), and for a moment "take me there" goes to it
+/// (`news`). Nothing of what it said is kept here, only which session and when.
+pub fn announced(sid: &str) {
+    if let Some(m) = members().into_iter().find(|m| m.sid == sid) {
+        if let (Some(st), Some(key)) = (m.session(), news_key(&m)) {
+            let _ = fs::write(st.path("told"), key);
+        }
+    }
+    let _ = fs::write(state_dir().join("news"), json!({ "sid": sid, "at": now_ms() }).to_string());
+}
+
+/// The session whose news was said a moment ago, while "take me there" still goes to it.
+pub fn news() -> Option<String> {
+    let v: Value = read(&state_dir().join("news")).and_then(|s| serde_json::from_str(&s).ok())?;
+    let fresh = now_ms().saturating_sub(v["at"].as_u64().unwrap_or(0)) < GO_FOR_MS;
+    v["sid"].as_str().filter(|_| fresh).map(str::to_string)
+}
+
+/// News nobody has said yet, from a session other than `me`: a wait or a reply of the last
+/// ten minutes. A wait first.
+pub fn untold(all: &[Member], me: &str) -> Option<usize> {
+    let now = now_ms();
+    let work = crate::jobs::work_sessions();
+    (0..all.len())
+        .filter(|i| {
+            let m = &all[*i];
+            let since = match m.state {
+                State::Waiting(_) => m.waiting_since,
+                State::Finished => m.replied.as_ref().map(|r| r.0),
+                _ => None,
+            };
+            let told = m.session().and_then(|st| read(&st.path("told")));
+            m.sid != me
+                && m.live()
+                && !crate::jobs::is_work(&m.sid, &work)
+                && since.is_some_and(|at| now.saturating_sub(at) < NEWS_FRESH_MS)
+                && told.as_deref() != news_key(m).as_deref()
+        })
+        .min_by_key(|i| !matches!(all[*i].state, State::Waiting(_)))
+}
+
+/// A session's news in one sentence, as "what needs me?" says it: "Shop is waiting for you."
+pub fn news_line(m: &Member, lang: Option<&str>) -> String {
+    line_for(m, lang)
+}
+
 /// The spoken answer to a question about the sessions, composed from their state alone:
 /// what needs the user first, the one in front before the others.
 #[cfg(test)]
@@ -751,7 +850,7 @@ pub const TELL: &[&str] = &[
     "para",
 ];
 /// Words between a lead and the name.
-const ARTICLES: &[&str] = &["the", "der", "die", "dem", "den", "das", "la", "le", "l", "el", "los", "les", "my"];
+pub const ARTICLES: &[&str] = &["the", "der", "die", "dem", "den", "das", "la", "le", "l", "el", "los", "les", "my"];
 /// What a session is called after its name: "the shop one", "the parley session".
 pub const KIND: &[&str] = &[
     "one",
@@ -773,7 +872,7 @@ pub const KIND: &[&str] = &[
 /// Words between the name and the request.
 const LINK: &[&str] = &["to", "that", "att", "dass", "sie soll", "er soll", "soll", "de", "d", "que", "please"];
 /// "The other one", as the name.
-const OTHER: &[&str] = &[
+pub const OTHER: &[&str] = &[
     "other one",
     "other session",
     "other",
@@ -877,23 +976,6 @@ pub fn place<T>(said: &str, wake: &[String], mut name: impl FnMut(&[&str], Optio
     None
 }
 
-/// Is the sentence worth asking the lane which session it is for? Only with several open,
-/// and only when something in it is near a session's name or calls a session one.
-pub fn maybe_targeted(said: &str, all: &[Member]) -> bool {
-    let live: Vec<&Member> = all.iter().filter(|m| m.live()).collect();
-    if live.len() < 2 {
-        return false;
-    }
-    let folded = fold(said);
-    let words: Vec<&str> = folded.split(' ').collect();
-    words.len() <= 30
-        && words.iter().any(|w| {
-            KIND.contains(w)
-                || OTHER.contains(w)
-                || live.iter().any(|m| fold(&m.name).split(' ').any(|n| n.chars().count() >= 3 && distance(w, n) <= 2.min(n.chars().count() / 3)))
-        })
-}
-
 // ───────────────────────── the doors into a session ─────────────────────────
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -908,14 +990,22 @@ pub enum Door {
 
 /// Hand `words` to another session, by the one door that fits its state: the strip's inbox
 /// when it waits for the user, the steer file its own hooks read when Claude works. Never
-/// both: one writer per conversation.
-pub fn deliver(m: &Member, words: &str) -> Door {
+/// both: one writer per conversation. `front`: the session is in front from now on, as it
+/// is for words the standby hands on; words handed on from another session's listener leave
+/// the voice where it is (front.rs).
+pub fn deliver(m: &Member, words: &str, front: bool) -> Door {
     let Some(st) = m.session() else { return Door::None };
     let working = st.working() || m.state == State::Working;
-    if !working && crate::listen::as_prompt(&st, words) {
-        asked(&st, "spoken");
-        crate::record::user(&st, &Cfg::load(), "spoken", words, crate::record::route::DELIVERED);
-        return Door::Prompt;
+    if !working {
+        if !front {
+            let _ = crate::os::touch(&st.path("elsewhere"));
+        }
+        if crate::listen::as_prompt(&st, words) {
+            note_asked(&st, "spoken", front);
+            crate::record::user(&st, &Cfg::load(), "spoken", words, crate::record::route::DELIVERED);
+            return Door::Prompt;
+        }
+        let _ = fs::remove_file(st.path("elsewhere"));
     }
     if working || st.on() {
         let path = st.path("steer");
@@ -923,7 +1013,7 @@ pub fn deliver(m: &Member, words: &str) -> Door {
         all.push_str(words.trim());
         if crate::os::private_file(&path, false).and_then(|mut f| std::io::Write::write_all(&mut f, all.as_bytes())).is_ok() {
             crate::pending::add(&st, "steer", words);
-            asked(&st, "spoken");
+            note_asked(&st, "spoken", front);
             crate::record::user(&st, &Cfg::load(), "spoken", words, crate::record::route::DELIVERED);
             log("words for a session at work were left for its next step");
             return Door::Steer;
@@ -957,31 +1047,92 @@ const SESSIONS: [&str; 5] = ["sessions", "sessioner", "Sitzungen", "sessions", "
 const NEEDS_YOU: [&str; 5] = ["needs you", "behöver dig", "braucht dich", "t'attend", "te necesita"];
 /// A session that finished is news as well, but it is not waiting for anything.
 const FINISHED: [&str; 5] = ["finished", "är klar", "ist fertig", "a fini", "terminó"];
+/// Where the voice is: in this session, or in the one named.
+const VOICE_HERE: [&str; 5] = ["voice here", "rösten här", "Stimme hier", "voix ici", "voz aquí"];
+const VOICE_IN: [&str; 5] = ["voice in {}", "rösten i {}", "Stimme in {}", "voix dans {}", "voz en {}"];
+/// Each session's state in the strip's list, in a few words.
+const STATES: [[&str; 6]; 5] = [
+    ["waiting on a yes", "waiting for you", "finished", "working", "free", "asleep"],
+    ["väntar på ett ja", "väntar på dig", "klar", "jobbar", "ledig", "sover"],
+    ["wartet auf ein Ja", "wartet auf dich", "fertig", "arbeitet", "frei", "schläft"],
+    ["attend ton feu vert", "t'attend", "a fini", "travaille", "libre", "dort"],
+    ["espera tu visto bueno", "te espera", "ha terminado", "trabajando", "libre", "dormida"],
+];
+
+/// A member's state in the strip's words.
+fn state_words(m: &Member, i: usize) -> &'static str {
+    STATES[i][match m.state {
+        _ if m.voice == Voice::Asleep && !m.present() && m.state == State::Idle => 5,
+        State::Waiting(true) => 0,
+        State::Waiting(false) => 1,
+        State::Finished => 2,
+        State::Working => 3,
+        State::Idle => 4,
+    }]
+}
+
+/// The sessions as the strip lists them and the voice names them: what needs the user first,
+/// then the one in front, then by name. Work jobs' sessions are said as jobs, never here.
+pub fn ranked(all: &[Member]) -> Vec<usize> {
+    let work = crate::jobs::work_sessions();
+    let front = front(all).map(|f| all[f].sid.clone());
+    let mut live: Vec<usize> = (0..all.len()).filter(|i| all[*i].live() && !crate::jobs::is_work(&all[*i].sid, &work)).collect();
+    live.sort_by_key(|i| {
+        let m = &all[*i];
+        let need = match m.state {
+            State::Waiting(_) => 0,
+            State::Finished => 1,
+            State::Working => 2,
+            State::Idle => 3,
+        };
+        (need, front.as_deref() != Some(m.sid.as_str()), m.name.clone())
+    });
+    live
+}
 
 /// `parley fleet line <session>`: what the strip draws for this session, as one JSON line:
-/// how many sessions are open, the one that needs the user, whether this one is in front,
-/// and the asleep label when the standby listens for it.
+/// how many sessions are open and where the voice is (`label`), the one that needs the user
+/// (`news`), each session with its state for the strip's list (`sessions`), whether this one
+/// is in front, and the asleep label when the standby listens for it. `segment` is the label
+/// and the news in one, for a strip from before the list.
 pub fn line(sid: Option<&str>) -> i32 {
     let cfg = Cfg::load();
     let all = members();
     let me = sid.and_then(Session::new);
     let lang = cfg.fixed_lang().or_else(|| me.as_ref().and_then(Session::lang)).or_else(|| crate::standby::lang());
     let i = lang.and_then(|l| LANGS.iter().position(|x| *x == l)).unwrap_or(0);
+    let listed = ranked(&all);
     let live: Vec<&Member> = all.iter().filter(|m| m.live()).collect();
     let front = front(&all).map(|f| all[f].sid.clone());
     let needs = live.iter().filter(|m| m.needs_user() && Some(m.sid.as_str()) != sid).min_by_key(|m| !matches!(m.state, State::Waiting(_)));
-    let segment = if live.len() > 1 {
-        let mut s = format!("{} {}", live.len(), SESSIONS[i]);
-        if let Some(m) = needs {
-            s += &format!(" · {} {}", m.name, if m.state == State::Finished { FINISHED[i] } else { NEEDS_YOU[i] });
-        }
-        s
+    let (label, news) = if live.len() > 1 {
+        let voice = match all.iter().find(|m| front.as_deref() == Some(m.sid.as_str())) {
+            Some(m) if Some(m.sid.as_str()) != sid => VOICE_IN[i].replace("{}", &m.name),
+            _ => VOICE_HERE[i].to_string(),
+        };
+        let news = needs.map(|m| format!("{} {}", m.name, if m.state == State::Finished { FINISHED[i] } else { NEEDS_YOU[i] })).unwrap_or_default();
+        (format!("⇄ {} {} · {voice}", live.len(), SESSIONS[i]), news)
     } else {
-        String::new()
+        (String::new(), String::new())
+    };
+    let segment = if news.is_empty() { label.clone() } else { format!("{label} · {news}") };
+    let sessions: Vec<Value> = if live.len() > 1 {
+        listed
+            .iter()
+            .map(|n| {
+                let m = &all[*n];
+                json!({ "sid": m.sid, "name": m.name, "state": state_words(m, i), "front": front.as_deref() == Some(m.sid.as_str()), "me": Some(m.sid.as_str()) == sid })
+            })
+            .collect()
+    } else {
+        Vec::new()
     };
     let is_front = live.len() < 2 || sid.is_none_or(|s| front.as_deref().is_none_or(|f| f == s));
     let standby = crate::standby::wanted(&cfg) && crate::standby::running();
-    out!("{}", json!({ "count": live.len(), "segment": segment, "front": is_front, "standby": standby, "asleep": ASLEEP[i] }));
+    out!(
+        "{}",
+        json!({ "count": live.len(), "segment": segment, "label": label, "news": news, "sessions": sessions, "front": is_front, "standby": standby, "asleep": ASLEEP[i] })
+    );
     0
 }
 

@@ -33,6 +33,7 @@ mod doctor;
 mod engines;
 mod fleet;
 mod follow;
+mod front;
 mod hooks;
 mod jobs;
 mod lane;

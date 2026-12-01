@@ -11,6 +11,10 @@
 //!   "Claude, what needs me?"          answered at once from the sessions' state (fleet.rs)
 //!   "Claude, tell the shop one to …"  the words go to that session as a prompt of the
 //!                                     user's own, and the receipt names it
+//!   "Claude, switch to shop"          the voice moves there, with a floor of its own;
+//!   "Claude, which sessions do I       or the sessions are named and "Which one?" asked
+//!    have?"                           (front.rs); the answer needs no name
+//!   "take me there"                   without the name, right after a session's news
 //!   "Claude, in the recipes repo, …"  a project nobody has open: looked into in the
 //!                                     background, read-only, and the answer said (jobs.rs)
 //!   anything else                     dropped: "dropped (N words)" in the log, nothing more
@@ -189,7 +193,9 @@ impl Detector for Gate {
         let words = text::fold(&heard).split(' ').filter(|w| !w.is_empty()).count();
         match route::wake_call(&heard, &self.wake) {
             Some(call) => Some(Hit { confidence: confidence(&heard, &self.wake), call, pcm, lang, ended, named: true }),
-            None if crate::jobs::awaiting() => Some(Hit { confidence: 0.5, call: Call::Sentence(heard), pcm, lang, ended, named: false }),
+            None if crate::jobs::awaiting() || crate::front::standby_asking() || fleet::news().is_some() => {
+                Some(Hit { confidence: 0.5, call: Call::Sentence(heard), pcm, lang, ended, named: false })
+            }
             None => {
                 log(&format!("standby: dropped ({words} words)"));
                 None
@@ -235,7 +241,7 @@ pub fn restore(m: &Member, cfg: &Cfg, via: &str) -> Option<Session> {
     let _ = fs::remove_file(st.path("deaf"));
     if was != (true, false, false) {
         record::switch(&st, cfg, "voice-on", via);
-        log(&format!("{}: back to defaults ({via}): voice mode on, microphone on, voice unmuted", m.name));
+        log(&format!("a session was put back to defaults ({via}): voice mode on, microphone on, voice unmuted"));
     }
     lane::ensure(&st, cfg);
     Some(st)
@@ -464,9 +470,11 @@ fn listen(cfg: &Cfg, ear: &mut Ear, began: Instant, checked: &mut Instant) -> Pa
                 let all = fleet::members_checked(cfg);
                 match all.iter().find(|m| !owner.is_empty() && m.sid == owner) {
                     Some(m) => drop(hand(cfg, &mut ear.spk, &all, m, &rest, lang(), Instant::now())),
-                    None => routed(cfg, &mut ear.spk, &all, &said, lang(), Instant::now(), None),
+                    None => drop(routed(cfg, &mut ear.spk, &all, &said, lang(), Instant::now(), None)),
                 }
             }
+            // "Which one?" about the sessions had no answer: nothing is done (front.rs).
+            crate::front::lapsed(cfg, None);
         }
         // No microphone: try again when it is time; a recording that ended, when it changes.
         if ear.mic.is_none() {
@@ -539,13 +547,26 @@ fn heard(cfg: &Cfg, ear: &mut Ear, hit: Hit) -> Option<Pause> {
             ear.close(); // the floor takes the microphone next
             wake(m, cfg, lang, "voice").then_some(Pause::Handed)
         }
-        // Not by name: an answer to "shop or shop admin?", or nothing.
+        // Not by name: an answer to "Which one?", "take me there" right after a session's
+        // news, an answer to "shop or shop admin?", or nothing.
         Call::Sentence(rest) if !hit.named => {
+            if let Some(done) = crate::front::answer(cfg, &rest, &names, lang, None) {
+                return say_done(cfg, &mut ear.spk, done, lang).then_some(Pause::Handed);
+            }
+            if let Some(i) = fleet::news().and_then(|sid| all.iter().position(|m| m.sid == sid)).filter(|_| crate::front::goes(&rest, &names)) {
+                log("standby: the voice moves to the session whose news was just said");
+                let done = crate::front::go(cfg, &all[i], lang, None, "voice");
+                return say_done(cfg, &mut ear.spk, done, lang).then_some(Pause::Handed);
+            }
             match crate::jobs::request(cfg, &rest, &all, &names, None, lang, false) {
                 // "Are you asking me to create a new project?" answered no, or with something
                 // else: the sentence held goes where it would have gone, word for word. Words
                 // without the name that were no answer go nowhere, as always.
-                Some(crate::jobs::Plan::Release { said, .. }) => routed(cfg, &mut ear.spk, &all, &said, lang, hit.ended, None),
+                Some(crate::jobs::Plan::Release { said, .. }) => {
+                    if routed(cfg, &mut ear.spk, &all, &said, lang, hit.ended, None) {
+                        return Some(Pause::Handed);
+                    }
+                }
                 Some(plan) => {
                     let line = crate::jobs::act(cfg, &plan, lang, None, &rest);
                     say(cfg, &mut ear.spk, lang, &line);
@@ -564,10 +585,18 @@ fn heard(cfg: &Cfg, ear: &mut Ear, hit: Hit) -> Option<Pause> {
                 }
             };
             log(&format!("standby: heard a sentence by name (confidence {:.1})", hit.confidence));
-            routed(cfg, &mut ear.spk, &all, &words, lang, hit.ended, None);
-            None
+            routed(cfg, &mut ear.spk, &all, &words, lang, hit.ended, None).then_some(Pause::Handed)
         }
     }
+}
+
+/// What came of a request about the sessions (front.rs), said in the standby's voice. True
+/// when the session the voice moved to opened a floor of its own, which takes the microphone.
+fn say_done(cfg: &Cfg, spk: &mut Option<Speaker>, done: crate::front::Done, lang: Option<&str>) -> bool {
+    if let Some(line) = &done.line {
+        say(cfg, spk, lang, line);
+    }
+    done.moved && done.line.is_none()
 }
 
 /// The session the standby means when nothing names one: the front one, if voice mode is
@@ -589,14 +618,24 @@ fn gone(cfg: &Cfg, ear: &mut Ear, m: &Member, lang: Option<&str>) {
 }
 
 /// Words said to Claude by name, with no listener of a session to take them: a question
-/// about the sessions is answered here; anything else goes to the session it names, or the
-/// one in front, through its door (fleet.rs). Shared with a session's own listener
-/// (listen.rs), which passes itself as `me`.
-pub fn routed(cfg: &Cfg, spk: &mut Option<Speaker>, all: &[Member], words: &str, lang: Option<&str>, ended: Instant, me: Option<&Session>) {
+/// about the sessions is answered here, a request to move the voice or for a list of the
+/// sessions too (front.rs); anything else goes to the session it names, or the one in front,
+/// through its door (fleet.rs). True when the voice moved to a session that opened a floor
+/// of its own, which takes the microphone next.
+pub fn routed(cfg: &Cfg, spk: &mut Option<Speaker>, all: &[Member], words: &str, lang: Option<&str>, ended: Instant, me: Option<&Session>) -> bool {
     let wake = cfg.list("wake_words");
+    // "Claude, stop": the session at work stops, or with several, the one in front or the one
+    // the user picks (front.rs). With none at work it goes on as before.
+    let rest = route::addressed(words, &wake).unwrap_or_else(|| words.to_string());
+    if let Some(plan) = route::is_stop(&rest).then(|| crate::front::stop_plan(all, me.map(|s| s.sid.as_str()))).flatten() {
+        return sessions(cfg, spk, all, &plan, lang, ended, me);
+    }
+    if let Some(plan) = crate::front::read(words, all, &wake, me, true) {
+        return sessions(cfg, spk, all, &plan, lang, ended, me);
+    }
     if let Some(ask) = fleet::question(words, &wake) {
         answer(cfg, spk, all, ask, lang, ended, me);
-        return;
+        return false;
     }
     // "In the shop repo, why did the tests fail?": a question for a project nobody has open,
     // looked into in the background (jobs.rs). A place that is open goes on below.
@@ -604,37 +643,51 @@ pub fn routed(cfg: &Cfg, spk: &mut Option<Speaker>, all: &[Member], words: &str,
         if let crate::jobs::Plan::Release { said, also, .. } = &plan {
             // The sentence held for "a new project?" goes on as it was (new_project.rs), and
             // the words heard now, when they were no answer, go on after it.
-            routed(cfg, spk, all, said, lang, ended, me);
+            let mut handed = routed(cfg, spk, all, said, lang, ended, me);
             if *also {
-                routed(cfg, spk, all, words, lang, ended, me);
+                handed |= routed(cfg, spk, all, words, lang, ended, me);
             }
-            return;
+            return handed;
         }
         let line = crate::jobs::act(cfg, &plan, lang, me, words);
         say(cfg, spk, lang, &line);
         if let Some(at) = spk.as_ref().and_then(|s| s.first) {
             log(&format!("the answer to a request for another project began {} ms after the words ended", at.saturating_duration_since(ended).as_millis()));
         }
-        return;
+        return false;
     }
-    let named = fleet::target(words, all, &wake, me.map(|s| s.sid.as_str()));
-    let named = named.or_else(|| lane_target(cfg, all, words, me));
-    let (m, text) = match named {
-        Some((i, rest)) => (&all[i], rest),
-        None => match pick(all, None) {
-            Some(m) => (m, words.to_string()),
-            None => {
-                say(cfg, spk, lang, t(lang, Msg::NoSession));
-                return;
-            }
-        },
+    if let Some(plan) = crate::front::by_lane(cfg, words, &wake, all, me) {
+        return sessions(cfg, spk, all, &plan, lang, ended, me);
+    }
+    let Some(m) = pick(all, None) else {
+        say(cfg, spk, lang, t(lang, Msg::NoSession));
+        return false;
     };
     if m.alive == Some(false) {
         log(&format!("standby: {} was closed in Claude Code", m.name));
         say(cfg, spk, lang, &t(lang, Msg::Gone).replace("{}", &m.name));
-        return;
+        return false;
     }
-    hand(cfg, spk, all, m, &text, lang, ended);
+    hand(cfg, spk, all, m, words, lang, ended);
+    false
+}
+
+/// A request about the sessions, heard here (front.rs). Words for a named session go there
+/// as they always have from the standby, and that session is in front from then on.
+#[allow(clippy::too_many_arguments)]
+fn sessions(cfg: &Cfg, spk: &mut Option<Speaker>, all: &[Member], plan: &crate::front::Plan, lang: Option<&str>, ended: Instant, me: Option<&Session>) -> bool {
+    log(&format!("standby: a request about the sessions: {}", plan.kind()));
+    if let crate::front::Plan::Tell(i, text) = plan {
+        let m = &all[*i];
+        if m.alive == Some(false) {
+            log("standby: the session named was closed in Claude Code");
+            say(cfg, spk, lang, &t(lang, Msg::Gone).replace("{}", &m.name));
+        } else {
+            hand(cfg, spk, all, m, text, lang, ended);
+        }
+        return false;
+    }
+    say_done(cfg, spk, crate::front::act(cfg, plan, all, lang, me, true), lang)
 }
 
 /// Words for one session: back to defaults if it slept, through its door, and a receipt
@@ -644,7 +697,7 @@ pub fn hand(cfg: &Cfg, spk: &mut Option<Speaker>, all: &[Member], m: &Member, te
         restore(m, cfg, "voice");
     }
     let several = all.iter().filter(|x| x.live()).count() > 1;
-    let door = fleet::deliver(m, text);
+    let door = fleet::deliver(m, text, true);
     fleet::used();
     if door != Door::None {
         let _ = fs::write(state_dir().join("routed"), json!({ "sid": m.sid, "at": record::now_ms(), "words": text }).to_string());
@@ -676,21 +729,6 @@ pub fn capital(name: &str) -> String {
     c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
 }
 
-/// The lane, asked which session a sentence names, when the rules found none and the
-/// sentence may name one. Its own lane when no session's is warm.
-fn lane_target(cfg: &Cfg, all: &[Member], words: &str, me: Option<&Session>) -> Option<(usize, String)> {
-    if !lane::wanted(cfg) || !fleet::maybe_targeted(words, all) {
-        return None;
-    }
-    let st = lane_session(all, me)?;
-    let names: Vec<String> = all.iter().filter(|m| m.live()).map(|m| m.name.clone()).collect();
-    let budget = Duration::from_millis(cfg.num("lane_budget_ms", 200.0, 5000.0).min(1200.0) as u64);
-    let (name, rest) = lane::target(&st, &names, words, budget)?;
-    let i = all.iter().position(|m| text::fold(&m.name) == text::fold(&name))?;
-    log(&format!("the lane named the session a sentence was for: {}", all[i].name));
-    Some((i, rest))
-}
-
 /// A warm lane to ask: this listener's session's, the front session's, or the standby's own.
 pub fn lane_session(all: &[Member], me: Option<&Session>) -> Option<Session> {
     let warm = |st: &Session| st.path("lane").exists();
@@ -707,7 +745,7 @@ pub fn lane_session(all: &[Member], me: Option<&Session>) -> Option<Session> {
 
 /// "What needs me?", answered from the sessions' state: in the lane's words when one is
 /// warm and answers in time, composed otherwise.
-fn answer(cfg: &Cfg, spk: &mut Option<Speaker>, all: &[Member], ask: fleet::Ask, lang: Option<&str>, ended: Instant, me: Option<&Session>) {
+pub fn answer(cfg: &Cfg, spk: &mut Option<Speaker>, all: &[Member], ask: fleet::Ask, lang: Option<&str>, ended: Instant, me: Option<&Session>) {
     let composed = fleet::answer_with(all, &crate::jobs::lines(ask, lang), ask, lang);
     let warm = lane::wanted(cfg).then(|| {
         let own = me.and_then(|s| Session::new(&s.sid)).filter(|s| s.path("lane").exists());

@@ -150,10 +150,20 @@ fn with_the_microphone_off_nothing_said_is_kept_and_every_drop_is_logged() {
     assert!(!record.contains("tickets") && !record.contains("thank you") && !record.contains("Mic on."), "{record}");
     let said: Vec<(String, String)> =
         rows(&w).iter().map(|r| (r["text"].as_str().unwrap().to_string(), r["route"].as_str().or(r["kind"].as_str()).unwrap_or("").to_string())).collect();
-    let want = [("🔊 Done.", ""), ("Claude, mic off.", "command"), ("mic-off", "switch"), ("mic-on", "switch"), ("run the tests again", "delivered")];
+    // Spoken to by name with the microphone off, the user hears how to switch it on, once;
+    // what they said is not kept.
+    let want = [
+        ("🔊 Done.", ""),
+        ("Claude, mic off.", "command"),
+        ("mic-off", "switch"),
+        ("The microphone is off. Say mic on to turn it back on.", "notice"),
+        ("mic-on", "switch"),
+        ("run the tests again", "delivered"),
+    ];
     assert_eq!(said, want.map(|(a, b)| (a.to_string(), b.to_string())), "{record}");
     let log = w.log();
     assert_eq!(log.matches("heard something with the microphone switched off: dropped").count(), 2, "{log}");
+    assert_eq!(log.matches("the name was heard with the microphone switched off").count(), 1, "{log}");
     assert!(log.contains("dropped (5 words, 30 characters)") && log.contains("dropped (2 words, 9 characters)"), "how much, never what: {log}");
 }
 

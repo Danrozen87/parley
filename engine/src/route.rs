@@ -443,6 +443,24 @@ pub fn named(text: &str, wake: &[String]) -> bool {
     addressed(text, wake).is_some()
 }
 
+/// "Claude, stop": the name, and nothing but a stop word after it. Heard where nothing works,
+/// it is for the session that does (front.rs, `stop_plan`).
+pub fn bare_stop(text: &str, wake: &[String]) -> bool {
+    addressed(text, wake).is_some_and(|rest| is_stop(&rest))
+}
+
+/// Nothing but a stop word ("stop", "wait", "stopp", "arrête", ...).
+pub fn is_stop(rest: &str) -> bool {
+    whole(&fold(rest), STOP, &["no", "nej", "nein", "non"])
+}
+
+/// Said to Claude by its name, plainly: one of the names in `wake_words` as it is written,
+/// never a near miss or a word that is also an ordinary word ("cloud"). The one sign that
+/// gets a word back while the microphone is switched off (listen.rs).
+pub fn clearly_named(text: &str, wake: &[String]) -> bool {
+    addressed(text, wake).is_some() && text.split_whitespace().any(|w| wake.contains(&fold(w)) && !WEAK.contains(&fold(w).as_str()))
+}
+
 /// Was the sentence spoken to Claude by name? Returns what follows the name (or, for a name
 /// at the very end, what comes before it).
 pub fn addressed(text: &str, wake: &[String]) -> Option<String> {

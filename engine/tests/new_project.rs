@@ -341,6 +341,44 @@ fn a_folder_that_leads_outside_the_projects_folder_is_never_used() {
 }
 
 #[test]
+fn where_in_words_the_rules_do_not_know_is_read_by_the_small_model() {
+    let said = "Claude, start a new project called notes and add a readme.";
+    let answer = "probably the one where I keep my experiments";
+    let mock = Mock::start(vec![pcm(100)], vec![h(said), h(answer)]);
+    let mic = audio(&[Quiet(400), Talk(1200), Quiet(3500), Talk(700), Quiet(2500)]);
+    let w = World::new(Some(&mock), "heartbeat = off\njobs = on\nwork_jobs = on\nwake = smart", &mic);
+    // One `claude` for the background session and for the small model kept warm.
+    w.fake(
+        "claude",
+        &format!(
+            "when agents => printfile $T/agents.json
+when agents => exit 0
+when --bg => args >> $T/bg.args
+when --bg => cwd >> $T/bg.cwd
+when --bg => stdin >> $T/bg.stdin
+when --bg => print backgrounded · {SHORT} · voice job
+when --bg => exit 0
+answer ignore
+case <choose> => 0 lab
+serve $T/lane.stdin"
+        ),
+    );
+    std::fs::write(w.dir.join(".claude.json"), json!({ "projects": {} }).to_string()).unwrap();
+    w.turn_on(SID);
+    let root = w.dir.join("Projects");
+    folders(&root, &["personal", "lab"]);
+    set_root(&w, &root);
+    w.stop("🔊 Done.");
+    assert_eq!(mock.spoken()[1], "Where in Projects should notes go: lab, personal, or right at the top?");
+    wait_for("the session", || !w.read("bg.stdin").is_empty());
+    assert_eq!(w.read("bg.cwd").trim(), real(&root.join("lab/notes")), "{:?}", mock.spoken());
+    assert!(w.read("lane.stdin").contains("<options>\\nlab\\npersonal\\nright at the top\\n</options>"), "{}", w.read("lane.stdin"));
+    finish_jobs(&w, 1);
+    assert!(!w.log().contains("experiments"));
+    w.run(&["off"], "");
+}
+
+#[test]
 fn a_new_project_is_never_made_inside_another_project() {
     let (mock, w) = listener(&["Claude, start a new project called notes in shop and add a readme."], "", false);
     let root = w.dir.join("Projects");

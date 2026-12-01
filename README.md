@@ -155,7 +155,10 @@ the newest message held for later.
   say "mic on" ("listen again", "mikrofon på", a polite "please turn my mic on", "kan du slå
   på mikrofonen?", "kannst du das Mikrofon anmachen?", "peux-tu rallumer le micro ?",
   "¿puedes encender el micrófono?", or the name and up to three words). With the mic off
-  parley still hears the room to catch the way back and keeps nothing of it. Without the
+  parley still hears the room to catch the way back and keeps nothing of it. Spoken to
+  plainly by name meanwhile ("Claude, switch to shop"), it answers with one line, "The
+  microphone is off. Say mic on to turn it back on.", at most every two minutes, and does
+  nothing with what was said. Without the
   name, mute and mic off are asked back first. A switch also works at the end of a longer
   sentence ("Can we turn that off? Mic off.").
 - **Standard or compact replies.** "Claude, short answers" ("korta svar", "kurze
@@ -180,10 +183,13 @@ the newest message held for later.
   steer waiting for the next step, a message held for later, words for another session.
 - **A control strip above the prompt** while voice mode is on: bars that follow the sound,
   `🎙 mic` and `🔊 voice` (green while on, red while off or muted), `end`, `recap`, and with
-  more than one session open, `3 sessions · shop needs you`. The labels are links
-  (command-click in iTerm2; plain buttons in Claude Code's fullscreen layout), handled by a
-  small helper app the installer builds (`clicks/`). The strip is a Claude Code hooks module
-  (`plugin/hooks/strip.tsx`), an early-access part of Claude Code that may change.
+  more than one session open, at the left, `⇄ 3 sessions · voice in shop` and `notes needs
+  you`: how many are open, where the voice is ("voice here" in the session that has it),
+  and the one that needs you. A click on it lists the sessions above the row, each with its
+  state; a click on one moves the voice there, as "switch to shop" does. The labels are
+  links (command-click in iTerm2; plain buttons in Claude Code's fullscreen layout), handled
+  by a small helper app the installer builds (`clicks/`). The strip is a Claude Code hooks
+  module (`plugin/hooks/strip.tsx`), an early-access part of Claude Code that may change.
 
 ### Sound
 
@@ -218,15 +224,54 @@ the newest message held for later.
   "réveille-toi", "despierta") wakes the session in front; "Claude, run the tests" in one
   breath goes straight to it. It ends when no voice session is left, at `parley off`, or
   eight hours after you last used parley (`standby_hours`). `standby = off` switches it off.
+- **One session in front.** The voice is with one session at a time: the one you last spoke
+  or typed to. Its listener has the microphone, and what you say without a session's name
+  goes to it. A session behind it says its decisions and its closing line with its name in
+  front, and never takes the microphone from the one in front while that one listens. When
+  nobody listens (the one in front reached its idle cap, sleeps, or was closed), a session
+  at work listens as before, so it can always be stopped.
+- **"Claude, stop"** said where nothing is at work stops the session that is, at its next
+  step ("Stopping shop at its next step."). With several at work, the one in front if it is
+  one of them; otherwise parley names them and asks which.
+- **When in doubt, the words stay where you are.** Only words said to Claude (by name, or on
+  an open floor) move the voice or reach another session, never a sentence parley was not
+  meant to hear. And only with a plain sign that a session is meant: its name as it is (one
+  letter off only in a name of five letters or more), a word for a session ("the other
+  session", "the last session"), or "tell", "ask", "säg till" before a name or "the other
+  one". "Have the other one return null", "go back to the previous one", "switch to the
+  main branch", and a name that is a folder here or one letter off one ("in test, ..." with
+  a `tests` folder) are for the session you are in. The small model only confirms what the
+  rules saw a sign for.
+- **"Switch to shop"**, "go to the parley session", "talk to shop", "take me to the recipes
+  one", "the other session", "back to the last session" ("byt till shop", "wechsle zu shop",
+  "passe à shop", "cambia a shop"): the voice moves there, from a session's own listener or from
+  the standby. You hear "You're with shop now.", and what it is doing when that matters
+  ("It's waiting for you."). That session's own listener takes the microphone: an open
+  floor when it waits, its next step when it works. A session that slept or had voice mode
+  off is woken; one that is closed, or has no strip and is not at work, is said to be out
+  of reach, and the voice stays. A name that is a folder inside the session you are in
+  ("go to docs") is about that session.
+- **"Which sessions do I have?"**, "switch session" ("vilka sessioner har jag", "welche
+  Sitzungen habe ich", "quelles sessions ai-je", "¿qué sesiones tengo?"): parley names them
+  with their state, what needs you first, four at most and the rest counted ("You have
+  shop, which is waiting for you, and parley, which is working. Which one?"). A name that
+  is not open, or one that fits two sessions, gets the same question. Answer with a name,
+  "the second one" or "the other one", no "Claude" needed; looser words go to the small
+  model (`wake = smart`). Words that pick none go where they would have gone, as if nothing
+  had been asked, and the question ends; when there were words to hand on, it is asked
+  again, twice at most. "Never mind" drops it; with no answer in 25 seconds nothing happens.
+- **"Tell shop to run the tests"**, "in shop, ...", "shop: ...", "säg till parley att ...",
+  "ask the other one to ...": words for a session named by its folder, from any session's
+  listener or the standby. An idle session gets them as a prompt of your own, one at work at
+  its next step, and you hear "Shop: on it." Said from a session's listener, the voice stays
+  where it was; from the standby, that session is in front from then on.
+- **News, once.** When a session behind the one in front starts waiting for you or
+  finishes, and nobody has said so, the session in front says it in a quiet moment ("Shop
+  is waiting for you."), never over other speech, never twice. "Take me there" or "switch"
+  right after it moves the voice there; a "yes" or "no" goes where it would have gone. At most one such line every 20 seconds.
 - **"Claude, what needs me?"**, "what's running", "what finished": answered at once from the
-  sessions' state. `parley fleet` lists them.
-- **"Tell the shop one to run the tests"**, "in shop, ...", "shop: ...", "säg till parley att
-  ...", "the other one": words for a session named by its folder. An idle session gets them
-  as a prompt of your own, one at work at its next step. From the standby only: a session's
-  own listener sends what it hears to its own session.
-- **One voice at a time.** A session not in front is silent while it works; a decision it
-  needs and its closing line are said with its name in front, at most one such line every
-  20 seconds.
+  sessions' state, by the standby; "what needs me?" by a session's listener too, with more
+  than one session open. `parley fleet` lists them.
 
 ### Questions for a project nobody has open
 
@@ -520,7 +565,7 @@ never taken.
 
 ## What has been verified, and what has not
 
-**By the test suite** (`cd engine && cargo test --release`; 419 tests, about three minutes,
+**By the test suite** (`cd engine && cargo test --release`; 447 tests, about three minutes,
 and three more run by hand against the real small model):
 it passes on macOS on Apple Silicon. CI runs it on macOS and Linux, and on Windows without
 failing the run; the engine and every test compile for `x86_64-pc-windows-msvc`. The

@@ -97,6 +97,8 @@ pub mod route {
     pub const COMMAND: &str = "command";
     pub const WAKE: &str = "wake";
     pub const JOB: &str = "job";
+    /// Handed to another open session; that session's record keeps it as delivered.
+    pub const ELSEWHERE: &str = "another session";
 }
 
 #[derive(Clone, Debug, PartialEq, Default)]
