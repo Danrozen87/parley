@@ -100,7 +100,7 @@ fn job_files(w: &World, suffix: &str) -> Vec<PathBuf> {
 fn wait_long(what: &str, mut ready: impl FnMut() -> bool) {
     let began = std::time::Instant::now();
     while !ready() {
-        assert!(began.elapsed() < Duration::from_secs(25), "timed out waiting for {what}");
+        assert!(began.elapsed() < slow(Duration::from_secs(25)), "timed out waiting for {what}");
         std::thread::sleep(Duration::from_millis(25));
     }
 }

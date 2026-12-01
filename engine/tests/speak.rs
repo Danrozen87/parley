@@ -619,6 +619,24 @@ fn be_quiet_or_mic_off_without_the_name_on_the_open_floor_is_asked_back_first() 
 }
 
 #[test]
+fn with_the_microphone_off_what_is_said_gets_no_sound_in_reply() {
+    // The same turn twice with the microphone off: once with a sentence said, once in silence.
+    // The speaker gets the same sound both times: the reply, and no "got it" for the sentence.
+    let played = |mic: &[u8], heard: Vec<(u16, &'static str)>| {
+        let mock = Mock::start(vec![pcm(100)], heard);
+        let w = quiet_world(&mock, "", mic);
+        w.turn_on(SID);
+        std::fs::write(w.state(&format!("{SID}.deaf")), "").unwrap();
+        assert_eq!(w.stop("🔊 Done.").code, 0, "{}", w.log());
+        (w.played(), w.log())
+    };
+    let (spoken_to, log) = played(&audio(&[Quiet(300), Talk(900), Quiet(2500)]), vec![h("book the tickets today")]);
+    assert!(log.contains("with the microphone switched off: dropped"), "{log}");
+    let (silence, _) = played(&audio(&[Quiet(3700)]), vec![]);
+    assert_eq!(spoken_to, silence, "a sentence said with the microphone off got a sound");
+}
+
+#[test]
 fn mic_off_keeps_the_users_words_from_claude_until_mic_on() {
     // "Claude, mic off", a sentence that must not get through (even by name), "mic on", and one that must.
     let mic = audio(&[Quiet(300), Talk(700), Quiet(1500), Talk(900), Quiet(1500), Talk(700), Quiet(1500), Talk(900), Quiet(2500)]);

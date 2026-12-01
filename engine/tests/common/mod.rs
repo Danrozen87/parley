@@ -791,10 +791,13 @@ pub fn finish(mut child: Child, secs: u64) -> Out {
     Out { code, stdout: out.join().unwrap(), stderr: err.join().unwrap(), took: began.elapsed() }
 }
 
+/// Wait until `ready`, for ten seconds at most, stretched on a slow machine (`slow`): how
+/// long something may take is a ceiling, and a shared runner under load stalls now and then.
 pub fn wait_for(what: &str, mut ready: impl FnMut() -> bool) {
     let began = Instant::now();
+    let ceiling = slow(Duration::from_secs(10));
     while !ready() {
-        assert!(began.elapsed() < Duration::from_secs(10), "timed out waiting for {what}");
+        assert!(began.elapsed() < ceiling, "timed out waiting for {what}");
         std::thread::sleep(Duration::from_millis(20));
     }
 }
@@ -832,8 +835,9 @@ pub fn millis(d: Duration) -> u128 {
 /// Poll every millisecond: for measuring when something happened, not just that it did.
 pub fn when(what: &str, mut ready: impl FnMut() -> bool) -> Instant {
     let began = Instant::now();
+    let ceiling = slow(Duration::from_secs(10));
     while !ready() {
-        assert!(began.elapsed() < Duration::from_secs(10), "timed out waiting for {what}");
+        assert!(began.elapsed() < ceiling, "timed out waiting for {what}");
         std::thread::sleep(Duration::from_millis(1));
     }
     Instant::now()

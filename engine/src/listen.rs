@@ -1090,7 +1090,9 @@ pub fn converse(st: &Session, cfg: &Cfg, mode: Mode, say: Option<String>, brief:
         // On an open floor the "got it" chime plays while the words are being transcribed,
         // so the acknowledgement is instant and costs the conversation no time. Not when
         // a sentence still has to be sorted, or when parley is waiting for a short answer.
-        let open_floor = !need_wake && !working && !answering;
+        // And never with the microphone switched off: what is heard then is only looked
+        // through for "mic on", and a sound would say the words were taken.
+        let open_floor = !need_wake && !working && !answering && !crate::surface::deaf(st);
         if open_floor && cfg.on("chimes") {
             if let Some(s) = engines::speaker(&mut ears.spk, cfg) {
                 s.chime_start(Chime::Heard);

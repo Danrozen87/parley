@@ -74,7 +74,7 @@ fn job(w: &World) -> serde_json::Value {
 fn wait_long(what: &str, mut ready: impl FnMut() -> bool) {
     let began = std::time::Instant::now();
     while !ready() {
-        assert!(began.elapsed() < Duration::from_secs(25), "timed out waiting for {what}");
+        assert!(began.elapsed() < slow(Duration::from_secs(25)), "timed out waiting for {what}");
         std::thread::sleep(Duration::from_millis(25));
     }
 }
@@ -253,7 +253,8 @@ fn a_new_project_is_made_only_in_projects_dir_and_the_work_starts_there() {
     assert_eq!(w.read("bg.cwd").trim(), World::plain(&made));
     assert_eq!(w.read("bg.stdin"), "set up a small web app for my recipes.\n");
     assert!(w.read("bg.args").contains("made a moment ago"), "{}", w.read("bg.args"));
-    assert!(std::fs::read_to_string(w.state("jobs.made")).unwrap().contains(&made.display().to_string()));
+    // As parley writes it: the folder as a process started there sees it (`World::plain`).
+    assert!(std::fs::read_to_string(w.state("jobs.made")).unwrap().contains(&World::plain(&made)));
     // Done at once, with no last words to read.
     agents(&w, &made, "working", "busy", None);
     wait_long("the session's id", || job(&w)["session"] == SESSION);

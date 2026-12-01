@@ -179,9 +179,20 @@ fn trusted(dir: &Path, accepted: &impl Fn(&Path) -> bool) -> bool {
     false
 }
 
+/// The same folder, however each was written down. On Windows one folder comes in several
+/// forms: Claude Code's list, a hook's `cwd` and parley's own canonical paths may differ in
+/// `/` or `\`, in case, and in the `\\?\` that `canonicalize` puts in front.
 pub fn same_dir(a: &str, b: &str) -> bool {
-    let norm = |s: &str| s.trim().trim_end_matches(['/', '\\']).to_string();
-    !a.trim().is_empty() && norm(a) == norm(b)
+    !a.trim().is_empty() && dir_key(a) == dir_key(b)
+}
+
+fn dir_key(s: &str) -> String {
+    let s = s.trim();
+    if !cfg!(windows) {
+        return s.trim_end_matches(['/', '\\']).to_string();
+    }
+    let s = s.strip_prefix(r"\\?\").filter(|rest| !rest.starts_with(r"UNC\")).unwrap_or(s);
+    s.replace('/', "\\").trim_end_matches('\\').to_lowercase()
 }
 
 // ───────────────────────── words to a plan ─────────────────────────
@@ -1191,6 +1202,19 @@ mod tests {
         assert!(!named_in(&said("commit and push the repo"), "lab parley"));
         assert!(an_open_name("payments", &["payments service"]), "an open session's name");
         assert!(!an_open_name("recipes", &["payments service", "shop"]));
+    }
+
+    #[test]
+    fn one_folder_is_the_same_folder_in_every_form_it_is_written_in() {
+        assert!(same_dir("/p/shop/", "/p/shop") && !same_dir("/p/shop", "/p/shop2") && !same_dir("", ""));
+        if cfg!(windows) {
+            // Claude Code's list, a hook's cwd and `canonicalize` (tests/new_project.rs on CI).
+            assert!(same_dir(r"\\?\C:\Users\sam\Projects\shop", r"C:\Users\sam\Projects\shop"));
+            assert!(same_dir("C:/Users/sam/Projects/shop", r"c:\users\sam\projects\shop\"));
+            assert!(!same_dir(r"\\?\UNC\server\share\shop", r"\\server\share\shop"), "a network path is left as it is");
+        } else {
+            assert!(!same_dir("/p/Shop", "/p/shop"), "case counts where the file system may say so");
+        }
     }
 
     #[test]

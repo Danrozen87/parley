@@ -405,7 +405,7 @@ fn without_a_key_a_headless_claude_answers_and_never_touches_the_live_session() 
     assert_eq!((out.code, out.stderr.as_str()), (0, ""));
     let began = Instant::now();
     wait_for("the answer", || mock.spoken() == ["Ni flyttar till Postgres."]);
-    assert!(began.elapsed() < Duration::from_millis(900), "the answer is spoken when its line arrives, not when claude has wound down");
+    assert!(began.elapsed() < slow(Duration::from_millis(900)), "the answer is spoken when its line arrives, not when claude has wound down");
     wait_for("the log", || w.log().contains("answered a side question via claude"));
 
     let args = w.read("claude.args");

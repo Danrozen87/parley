@@ -21,10 +21,22 @@ expect() { # expect TEXT FILE
   }
 }
 
+# A package mirror that does not answer now and then fails a run that has nothing wrong
+# with it: each download is tried again, and the whole step up to three times.
+retry() {
+  local n
+  for n in 1 2 3; do
+    "$@" && return 0
+    echo "==> attempt $n of 3 failed: $*" >&2
+    [ "$n" = 3 ] || sleep $((n * 20))
+  done
+  return 1
+}
 if command -v apt-get >/dev/null 2>&1; then
   fam=apt
   export DEBIAN_FRONTEND=noninteractive
-  apt-get update -qq >/dev/null
+  echo 'Acquire::Retries "5";' >/etc/apt/apt.conf.d/80-retries
+  retry apt-get update -qq -o APT::Update::Error-Mode=any >/dev/null
 elif command -v dnf >/dev/null 2>&1; then
   fam=dnf
 else
@@ -32,8 +44,8 @@ else
 fi
 inst() {
   case $fam in
-    apt) apt-get install -y -qq "$@" >/dev/null ;;
-    dnf) dnf install -y -q "$@" >/dev/null ;;
+    apt) retry apt-get install -y -qq "$@" >/dev/null ;;
+    dnf) retry dnf install -y -q "$@" >/dev/null ;;
   esac
 }
 # shellcheck source=/dev/null

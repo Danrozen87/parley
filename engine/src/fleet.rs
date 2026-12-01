@@ -201,7 +201,12 @@ pub fn members() -> Vec<Member> {
             }
         }
     }
-    number_twins(&mut all, &crate::jobs::work_sessions());
+    // The work jobs' records are read only when two sessions share a folder: this runs ten
+    // times a second in the standby.
+    let live: Vec<String> = all.iter().filter(|m| m.live()).map(|m| m.cwd.trim().trim_end_matches(['/', '\\']).to_string()).collect();
+    if live.iter().enumerate().any(|(i, c)| live[..i].contains(c)) {
+        number_twins(&mut all, &crate::jobs::work_sessions());
+    }
     all
 }
 

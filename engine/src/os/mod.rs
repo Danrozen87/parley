@@ -246,12 +246,17 @@ pub fn shell(line: &str) -> Command {
 /// with a path separator is taken as a path (`~/` expanded); a bare name is looked for on
 /// PATH and then in the places the platform's package managers use.
 pub fn which(cmd: &str) -> Option<PathBuf> {
+    which_in(cmd, &std::env::var_os("PATH").unwrap_or_default())
+}
+
+/// The same, with `path` for PATH: a test never changes the process's own, which every
+/// other test that starts a program by name reads at the same moment.
+fn which_in(cmd: &str, path: &std::ffi::OsStr) -> Option<PathBuf> {
     if cmd.contains('/') || cmd.contains(std::path::MAIN_SEPARATOR) {
         let p = crate::cfg::expand(cmd);
         return imp::executable(&p);
     }
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    let dirs = std::env::split_paths(&path).chain(platform::extra_path());
+    let dirs = std::env::split_paths(path).chain(platform::extra_path());
     let found = dirs.filter(|d| !d.as_os_str().is_empty()).find_map(|d| imp::executable(&d.join(cmd)));
     found
 }
@@ -469,17 +474,12 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
         }
+        // Given as PATH, never set as it: a test that starts `sh` by name at the same moment
+        // would not find it (`ending_a_group_ends_what_the_child_started_too` did not, on CI).
         let path = std::env::join_paths([PathBuf::new(), dir.join("bin")]).unwrap();
-        let saved = std::env::var_os("PATH");
-        // The only test in the binary that touches PATH.
-        std::env::set_var("PATH", &path);
-        let found = which("tool");
-        let missing = which("no-such-tool-anywhere");
-        let a_dir = which("sub");
-        match saved {
-            Some(p) => std::env::set_var("PATH", p),
-            None => std::env::remove_var("PATH"),
-        }
+        let found = which_in("tool", &path);
+        let missing = which_in("no-such-tool-anywhere", &path);
+        let a_dir = which_in("sub", &path);
         let lower = |p: Option<PathBuf>| p.map(|p| p.display().to_string().to_lowercase());
         assert_eq!(lower(found), lower(Some(tool.clone())), "found by name (with PATHEXT on Windows)");
         assert_eq!(missing, None);

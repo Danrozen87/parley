@@ -49,7 +49,7 @@ fn finish_jobs(w: &World, count: usize) {
 fn wait_long(what: &str, mut ready: impl FnMut() -> bool) {
     let began = std::time::Instant::now();
     while !ready() {
-        assert!(began.elapsed() < Duration::from_secs(25), "timed out waiting for {what}");
+        assert!(began.elapsed() < slow(Duration::from_secs(25)), "timed out waiting for {what}");
         std::thread::sleep(Duration::from_millis(25));
     }
 }
@@ -187,6 +187,8 @@ fn the_where_question_lists_the_folders_and_takes_the_top_a_new_folder_or_none_w
     say_to(&w, &mock, third, 5);
     assert_eq!(mock.spoken()[4], "Made the Notes project and started work there.");
     assert!(root.join("lab/notes").is_dir());
+    // Each session is started by its own `parley work`, a moment after the line is said.
+    wait_for("the three sessions", || w.read("bg.cwd").lines().count() >= 3);
     let cwds = w.read("bg.cwd");
     for made in ["recipes", "slides/talks-app", "lab/notes"] {
         assert!(cwds.contains(&real(&root.join(made))), "{made} not in {cwds}");

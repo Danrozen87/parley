@@ -520,7 +520,7 @@ never taken.
 
 ## What has been verified, and what has not
 
-**By the test suite** (`cd engine && cargo test --release`; 417 tests, about three minutes,
+**By the test suite** (`cd engine && cargo test --release`; 419 tests, about three minutes,
 and three more run by hand against the real small model):
 it passes on macOS on Apple Silicon. CI runs it on macOS and Linux, and on Windows without
 failing the run; the engine and every test compile for `x86_64-pc-windows-msvc`. The
