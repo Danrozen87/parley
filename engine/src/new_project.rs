@@ -171,11 +171,15 @@ pub struct Draft {
     pub place: Option<String>,
     pub request: String,
     pub setup: bool,
+    /// The sentence, when it asked for the project to be opened in a terminal ("open it in
+    /// my terminal"): an interactive session gets it as its first prompt (open.rs), in place
+    /// of a background job.
+    pub open: Option<String>,
 }
 
 impl Draft {
     fn to_json(&self) -> Value {
-        json!({ "name": self.name, "place": self.place, "request": self.request, "setup": self.setup })
+        json!({ "name": self.name, "place": self.place, "request": self.request, "setup": self.setup, "open": self.open })
     }
 
     fn of(v: &Value) -> Draft {
@@ -184,6 +188,7 @@ impl Draft {
             place: v["place"].as_str().map(str::to_string),
             request: v["request"].as_str().unwrap_or("").to_string(),
             setup: v["setup"] == true,
+            open: v["open"].as_str().map(str::to_string),
         }
     }
 }
@@ -799,6 +804,8 @@ const NEW: &[&str] = &[
     "nuevo proyecto",
     "proyecto nuevo",
 ];
+/// "A project" after a verb of making: a new one too.
+const A_PROJECT: &[&str] = &["a project", "a repo", "ett projekt", "ein projekt", "un projet", "un proyecto"];
 /// Verbs of making, and of wanting one.
 const MAKE: &[&str] = &[
     "create",
@@ -856,6 +863,13 @@ const DEFINITE: &[&str] = &[
 ];
 /// A word for its name, anywhere after the words for a new project.
 const CALLED: &[&str] = &[
+    "name it",
+    "call it",
+    "kalla det",
+    "dop det till",
+    "nenn es",
+    "appelle le",
+    "llamalo",
     "called",
     "named",
     "som heter",
@@ -898,10 +912,15 @@ pub fn read(heard: &str) -> Read {
         words.extend(parts.into_iter().enumerate().map(|(i, w)| (w, ends && i + 1 == n)));
     }
     let plain: Vec<&str> = words.iter().map(|(w, _)| w.as_str()).collect();
-    let Some(at) = (0..plain.len()).find(|i| NEW.iter().any(|p| jobs::opens(&plain[*i..], p).is_some())) else { return Read::Silent };
+    // "New project", or "a project" right after a verb of making that opens the sentence
+    // ("create a project", "can you start a project"); later on, "create a project board"
+    // is more often work in a project that is there.
+    let a_project = |i: usize| (1..=3).contains(&i) && MAKE.contains(&plain[i - 1]) && A_PROJECT.iter().any(|p| jobs::opens(&plain[i..], p).is_some());
+    let Some(at) = (0..plain.len()).find(|i| NEW.iter().any(|p| jobs::opens(&plain[*i..], p).is_some()) || a_project(*i)) else { return Read::Silent };
     let makes = (0..plain.len()).any(|i| MAKE.iter().any(|v| jobs::opens(&plain[i..], v).is_some()));
     let spoken_of = at > 0 && DEFINITE.contains(&plain[at - 1]);
-    let whole = Draft { name: None, place: None, request: heard.trim().to_string(), setup: true };
+    let open = crate::open::wants_terminal(heard).then(|| heard.trim().to_string());
+    let whole = Draft { name: None, place: None, request: heard.trim().to_string(), setup: true, open: open.clone() };
     let called = (at..plain.len()).find_map(|i| CALLED.iter().find_map(|p| jobs::opens(&plain[i..], p)).map(|k| i + k));
     let named = called.and_then(|from| {
         let mut end = from;
@@ -922,7 +941,7 @@ pub fn read(heard: &str) -> Read {
         let rest = after_words(heard, end + skip);
         // What follows is a task ("and set up a web app"), nothing, or what it is for.
         let (request, setup) = if rest.is_empty() || jobs::asks_change(&rest) { (rest, false) } else { (heard.trim().to_string(), true) };
-        Some(Draft { name: Some(name.join(" ")), place: (!place.is_empty()).then(|| place.join(" ")), request, setup })
+        Some(Draft { name: Some(name.join(" ")), place: (!place.is_empty()).then(|| place.join(" ")), request, setup, open: open.clone() })
     });
     match (named, makes) {
         (Some(d), _) if makes || !spoken_of => Read::Clear(d),
@@ -1094,6 +1113,11 @@ fn go_into(cfg: &Cfg, path: &Path, d: &Draft, lang: Option<&str>, me: Option<&Se
         p
     });
     log("a new project's name is a folder that is there: taken as that project");
+    if let Some(words) = &d.open {
+        let line = crate::open::session(cfg, &project, Some(words), lang);
+        keep(cfg, me, said, &line);
+        return line;
+    }
     if (d.setup || d.request.trim().is_empty()) && (project.trusted || project.made) {
         let line = work::say(lang, work::EXISTS, &project.name);
         keep(cfg, me, said, &line);
@@ -1164,6 +1188,14 @@ fn make(cfg: &Cfg, root: &Path, place: &Place, name: &str, d: &Draft, line: Opti
     }
     log("a new project folder was made in projects_dir");
     let project = Project::made(&path);
+    if let Some(words) = &d.open {
+        // Opened in a terminal: an ordinary session there, with the user's words as its
+        // first prompt; what the project should hold is that session's to work out.
+        let project = jobs::projects().into_iter().find(|p| jobs::same_dir(&p.cwd, &project.cwd)).unwrap_or(project);
+        let line = crate::open::session(cfg, &project, Some(words), lang);
+        keep(cfg, me, said, &line);
+        return line;
+    }
     if d.request.trim().is_empty() {
         let line = work::say(lang, work::MADE_EMPTY, &project.name);
         keep(cfg, me, said, &line);
@@ -1313,7 +1345,17 @@ mod tests {
     }
 
     fn named(name: &str, place: Option<&str>, request: &str) -> Read {
-        Read::Clear(Draft { name: Some(name.into()), place: place.map(str::to_string), request: request.into(), setup: false })
+        Read::Clear(Draft { name: Some(name.into()), place: place.map(str::to_string), request: request.into(), setup: false, open: None })
+    }
+
+    #[test]
+    fn the_owners_sentence_names_the_project_late_and_asks_for_it_open() {
+        let said = "create a project, name it Presentation, open it in my Terminal, with the session booted up in a new tab.";
+        let Read::Clear(d) = read(said) else { panic!("{:?}", read(said)) };
+        assert_eq!(d.name.as_deref(), Some("presentation"));
+        assert_eq!(d.open.as_deref(), Some(said));
+        let Read::Clear(d) = read("create a new project called recipes and set up a small web app") else { panic!() };
+        assert_eq!(d.open, None, "without open it, a background job as before");
     }
 
     #[test]
@@ -1326,11 +1368,11 @@ mod tests {
         assert_eq!(read("erstelle ein neues Projekt namens Vorrat und schreib eine README"), named("vorrat", None, "schreib eine README"));
         // The owner's own words: the name late, or none, with what it is for and no task.
         let late = "I want to create a new project, and this new project, it should be called My Presentation. It is for a presentation I'm holding tomorrow. Can you set that up?";
-        assert_eq!(read(late), Read::Clear(Draft { name: Some("my presentation".into()), place: None, request: late.into(), setup: true }));
+        assert_eq!(read(late), Read::Clear(Draft { name: Some("my presentation".into()), place: None, request: late.into(), setup: true, open: None }));
         let none = "I want us to create a new project, and the project, it should be my presentation for tomorrow's work. Can you set up a new project for me?";
-        assert_eq!(read(none), Read::Clear(Draft { name: None, place: None, request: none.into(), setup: true }));
+        assert_eq!(read(none), Read::Clear(Draft { name: None, place: None, request: none.into(), setup: true, open: None }));
         let sv = "jag vill skapa ett nytt projekt för min presentation";
-        assert_eq!(read(sv), Read::Clear(Draft { name: None, place: None, request: sv.into(), setup: true }));
+        assert_eq!(read(sv), Read::Clear(Draft { name: None, place: None, request: sv.into(), setup: true, open: None }));
         // Words for a new project with no verb: asked back. Spoken of: a passing mention.
         assert!(matches!(read("nytt projekt för min presentation"), Read::Unclear(_)));
         assert!(matches!(read("a new project for the talk on friday"), Read::Unclear(_)));

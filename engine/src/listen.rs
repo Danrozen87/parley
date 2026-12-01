@@ -1410,7 +1410,10 @@ pub fn converse(st: &Session, cfg: &Cfg, mode: Mode, say: Option<String>, brief:
             .or_else(|| (routed.addressed && text::is_off(&text::fold(&routed.rest))).then_some(Local::VoiceOff))
             .or_else(|| route::switch_in(&said))
             .or_else(|| route::replies_asked(&said, &wake_words))
-            .or_else(|| route::recap_asked(&said, &wake_words).then_some(Local::Recap));
+            .or_else(|| route::recap_asked(&said, &wake_words).then_some(Local::Recap))
+            // "Stop following" ends parley's editor follow only while it is on. Otherwise it
+            // is for Claude, which may be the one showing its work (route.rs, FOLLOW_OFF).
+            .filter(|c| *c != Local::Follow(false) || follow::resolve(cfg, &root).0);
         let switched = |what: &str| record::switch(st, cfg, what, "voice");
         if command.is_some() {
             row.route = record::route::COMMAND;

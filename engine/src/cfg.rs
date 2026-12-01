@@ -83,6 +83,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("standby", "on"),
     ("standby_hours", "8"),
     ("standby_cloud_minutes", "120"),
+    ("at_login", "off"),
     ("jobs", "on"),
     ("job_model", ""),
     ("job_minutes", "10"),
@@ -459,10 +460,17 @@ pub enum Msg {
     JobFailed,
     /// Spoken to by name while the microphone is switched off: how to switch it on.
     MicIsOff,
+    /// Words for a session, heard by the standby with no session open at all, on a Mac:
+    /// it can open one ("Claude, open a session in shop", open.rs).
+    NoSessionOpen,
+    /// The same where parley cannot open a terminal (Linux, Windows).
+    NoSessionHere,
+    /// "What's running?" with no session open and no job.
+    NothingOpen,
 }
 
 impl Msg {
-    pub const ALL: [Msg; 52] = [
+    pub const ALL: [Msg; 55] = [
         Msg::More,
         Msg::Approval,
         Msg::ApiError,
@@ -515,11 +523,14 @@ impl Msg {
         Msg::JobBusy,
         Msg::JobFailed,
         Msg::MicIsOff,
+        Msg::NoSessionOpen,
+        Msg::NoSessionHere,
+        Msg::NothingOpen,
     ];
 }
 
 /// What parley says in its own voice, in LANGS order.
-const SAY: [[&str; 5]; 52] = [
+const SAY: [[&str; 5]; 55] = [
     ["The rest is on screen.", "Resten finns på skärmen.", "Der Rest steht auf dem Bildschirm.", "La suite est à l'écran.", "El resto está en pantalla."],
     [
         "Claude needs your approval.",
@@ -715,6 +726,27 @@ const SAY: [[&str; 5]; 52] = [
         "Das Mikrofon ist aus. Sag Mikrofon an, um es wieder einzuschalten.",
         "Le micro est coupé. Dis allume le micro pour le rallumer.",
         "El micrófono está apagado. Di enciende el micrófono para volver a activarlo.",
+    ],
+    [
+        "No session is open. I can open Claude in a project for you.",
+        "Ingen session är öppen. Jag kan öppna Claude i ett projekt åt dig.",
+        "Keine Sitzung ist offen. Ich kann Claude für dich in einem Projekt öffnen.",
+        "Aucune session n'est ouverte. Je peux ouvrir Claude dans un projet pour toi.",
+        "No hay ninguna sesión abierta. Puedo abrir Claude en un proyecto por ti.",
+    ],
+    [
+        "No session is open. Start Claude Code and type /parley there.",
+        "Ingen session är öppen. Starta Claude Code och skriv /parley där.",
+        "Keine Sitzung ist offen. Starte Claude Code und tippe dort /parley.",
+        "Aucune session n'est ouverte. Lance Claude Code et tape /parley.",
+        "No hay ninguna sesión abierta. Abre Claude Code y escribe /parley.",
+    ],
+    [
+        "No session is open, and nothing is running.",
+        "Ingen session är öppen, och inget är igång.",
+        "Keine Sitzung ist offen, und nichts läuft.",
+        "Aucune session n'est ouverte, et rien ne tourne.",
+        "No hay ninguna sesión abierta y no hay nada en marcha.",
     ],
 ];
 

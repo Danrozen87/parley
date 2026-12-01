@@ -72,6 +72,10 @@
 # standby_hours         = 8                # it ends this long after you last used parley; up to 72
 # standby_cloud_minutes = 120              # without a local recogniser, it ends this long after
 #                                          # you last used parley; up to 1440
+# at_login              = off              # on = the standby starts when you log in and runs
+#                                          # with no session open; set it with `parley login on`,
+#                                          # which also registers it. Needs whisper-cli and its
+#                                          # model; macOS and Linux only
 
 # ── Questions for a project nobody has open ───────────────────────────────────────────
 # "Claude, in the shop repo, check why the tests failed and tell me": parley starts a

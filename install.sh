@@ -119,10 +119,16 @@ elif command -v swiftc >/dev/null 2>&1; then
   pkill -f "$APP/Contents/MacOS/Parley" 2>/dev/null || true
   rm -rf "$APP" && mkdir -p "$APP/Contents/MacOS"
   cp clicks/Info.plist "$APP/Contents/Info.plist"
-  if swiftc -O -o "$APP/Contents/MacOS/Parley" clicks/Parley.swift 2>/dev/null; then
+  if swiftc -O -o "$APP/Contents/MacOS/Parley" clicks/Parley.swift clicks/Bridge.swift 2>/dev/null; then
     codesign -f -s - "$APP" >/dev/null 2>&1 || true
     /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP" >/dev/null 2>&1 || true
     echo "    command-click on the strip's labels works"
+    # With `parley login on`, the app also listens from login: the new one takes over now.
+    # macOS may ask again whether Parley may use the microphone, since the app was rebuilt.
+    if [ -f "$HOME/Library/LaunchAgents/dev.parley.bridge.plist" ]; then
+      launchctl kickstart -k "gui/$(id -u)/dev.parley.bridge" >/dev/null 2>&1 || true
+      echo "    the standby at login was started again with the new app"
+    fi
   else
     rm -rf "$APP"
     warn "could not build the click helper; the strip shows the state, and the voice works the switches"

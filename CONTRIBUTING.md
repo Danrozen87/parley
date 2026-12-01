@@ -1,9 +1,9 @@
 # Contributing to Parley
 
 Parley is a Rust program (`engine/`) that Claude Code runs as its hooks, two Claude Code
-plugins (`plugin/`, `plugin-spoken/`), a small macOS link handler (`clicks/`) and a manual
-(`docs/`). Bug reports, fixes and new phrases are welcome. This page says how to build and
-check it, and which rules a change has to keep.
+plugins (`plugin/`, `plugin-spoken/`), a small macOS app (`clicks/`: the link handler,
+and the standby at login) and a manual (`docs/`). Bug reports, fixes and new phrases are
+welcome. This page says how to build and check it, and which rules a change has to keep.
 
 ## What you need
 
@@ -49,6 +49,7 @@ touches your own state (`~/.local/state/parley`). To run the full check before e
 | shellcheck | `install.sh`, `uninstall.sh`, the CI install check and `scripts/` | lint |
 | actionlint | `.github/workflows/ci.yml` | no |
 | plugins | `claude plugin validate` for both plugins and the marketplace, and `claude plugin test plugin` | no |
+| the macOS app builds | `clicks/` built with `swiftc` as install.sh builds it, and `clicks/BridgeCheck.swift` run against the menu and restart logic in `clicks/Bridge.swift`; macOS only | no |
 | cargo deny | Security advisories, licences and sources of every crate (`engine/deny.toml`) | dependencies |
 | clippy | `cargo clippy --release --all-targets --locked -- -D warnings` | lint |
 | clippy for Windows | The same for `--target x86_64-pc-windows-msvc`, from macOS or Linux, when that target is installed (`rustup target add x86_64-pc-windows-msvc`) | no; the windows job builds it |
@@ -59,7 +60,7 @@ keys of the tests), and runs `install.sh` in Debian, Ubuntu and Fedora container
 
 ## How the tests run without hardware
 
-`cargo test --release` runs about 450 tests: unit tests in the files of `engine/src`, and
+`cargo test --release` runs about 480 tests: unit tests in the files of `engine/src`, and
 end-to-end tests in `engine/tests` that run the real `parley` binary as Claude Code does.
 
 - `engine/tests/common/mod.rs` gives each end-to-end test a folder of its own in the

@@ -647,7 +647,7 @@ pub fn command(heard: &str) -> Option<Plan> {
 /// how it went, for the log.
 pub fn open(cfg: &Cfg, job: &Job, lang: Option<&str>) -> (String, &'static str) {
     let Some(exe) = engines::which(cfg.get("claude_cmd")) else { return (say(lang, OPEN_FAILED, &job.name), "the claude command was not found") };
-    match crate::os::open_terminal(cfg.get("terminal"), &exe, &["attach", &job.short]) {
+    match crate::os::open_terminal(cfg.get("terminal"), None, &exe, &["attach", &job.short]) {
         Ok(app) => {
             log(&format!("work job {}: opened in {app}", job.id));
             (say(lang, OPENING, &job.name), "a work job was opened in a terminal")

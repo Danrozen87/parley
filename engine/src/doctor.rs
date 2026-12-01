@@ -280,6 +280,9 @@ pub fn status() -> i32 {
         None => out!("listening    nobody (the microphone is free)"),
     }
     standby_status(&cfg);
+    for line in crate::login::lines(&cfg) {
+        out!("{line}");
+    }
     let all = crate::fleet::members();
     let live: Vec<&crate::fleet::Member> = all.iter().filter(|m| m.live()).collect();
     if !live.is_empty() {
@@ -673,7 +676,7 @@ pub fn doctor(args: &[String]) -> i32 {
     let claude = checkup::claude(&cfg);
     r.all(claude.lines);
     r.all(checkup::hooks(claude.folder.as_deref()));
-    r.all([checkup::standby(&cfg), checkup::links()]);
+    r.all([checkup::standby(&cfg), checkup::at_login(&cfg), checkup::links()]);
 
     out!(
         "\n{}",

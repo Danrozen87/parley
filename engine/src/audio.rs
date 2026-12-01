@@ -359,6 +359,20 @@ pub enum Got {
     Closed,
 }
 
+/// Tests (`PARLEY_MIC_ECHO`, with `PARLEY_MIC_FILE` and `PARLEY_SPK_FILE`): what the file
+/// speaker plays reaches the recorded microphone too, as a laptop's speakers reach its
+/// microphone in a room. Frames of 16 kHz, heard before the recording's next one; a drain
+/// throws them away, as it throws away what a real microphone queued.
+static ECHO: Mutex<VecDeque<Vec<f32>>> = Mutex::new(VecDeque::new());
+
+fn echo_on() -> bool {
+    std::env::var_os("PARLEY_MIC_ECHO").is_some()
+}
+
+fn echo() -> std::sync::MutexGuard<'static, VecDeque<Vec<f32>>> {
+    ECHO.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// The microphone as a stream of 20 ms, 16 kHz mono frames.
 pub struct Mic {
     rx: Receiver<Vec<f32>>,
@@ -448,6 +462,11 @@ impl Mic {
     }
 
     pub fn recv(&self, wait: Duration) -> Got {
+        if self.synthetic {
+            if let Some(f) = echo().pop_front() {
+                return Got::Frame(f);
+            }
+        }
         match self.rx.recv_timeout(wait) {
             Ok(f) => Got::Frame(f),
             Err(RecvTimeoutError::Timeout) => Got::Timeout,
@@ -457,7 +476,9 @@ impl Mic {
 
     /// Throw away whatever was captured so far (parley's own voice, a chime).
     pub fn drain(&self) {
-        if !self.synthetic {
+        if self.synthetic {
+            echo().clear();
+        } else {
             while self.rx.try_recv().is_ok() {}
         }
     }
@@ -691,6 +712,15 @@ impl Speaker {
             Some(f) => {
                 let bytes: Vec<u8> = mono.iter().flat_map(|x| ((x.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes()).collect();
                 let _ = f.write_all(&bytes);
+                if echo_on() {
+                    let mut heard = Vec::new();
+                    Resampler::new(self.rate, RATE).run(mono, &mut heard);
+                    echo().extend(heard.chunks(FRAME).map(|c| {
+                        let mut frame = c.to_vec();
+                        frame.resize(FRAME, 0.0);
+                        frame
+                    }));
+                }
                 // A file has no playback to measure: the level goes to the strip as it is written.
                 #[cfg(not(test))]
                 {

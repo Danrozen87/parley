@@ -3,7 +3,7 @@
 
 use super::{voice, Keystore, LocalVoice};
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -102,20 +102,19 @@ const ITERM: &[&str] = &[
 
 /// See `open_terminal` in mod.rs. The command line reaches AppleScript as an argument, never
 /// inside the script's text, so nothing in it can change the script.
-pub fn open_terminal(choice: &str, program: &Path, args: &[&str]) -> Result<&'static str, super::OpenError> {
+pub fn open_terminal(choice: &str, line: &str) -> Result<&'static str, super::OpenError> {
     use super::OpenError::Failed;
     let iterm = match choice.trim().to_lowercase().as_str() {
         "iterm" | "iterm2" => true,
         "terminal" => false,
         _ => std::env::var("TERM_PROGRAM").is_ok_and(|t| t == "iTerm.app"),
     };
-    let line = std::iter::once(program.display().to_string()).chain(args.iter().map(|a| a.to_string())).map(|w| super::sh_quote(&w)).collect::<Vec<_>>();
     let exe = super::which("osascript").ok_or_else(|| Failed("osascript was not found".to_string()))?;
     let mut cmd = std::process::Command::new(exe);
     for statement in if iterm { ITERM } else { TERMINAL } {
         cmd.args(["-e", statement]);
     }
-    cmd.arg(line.join(" ")).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+    cmd.arg(line).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
     let child = cmd.spawn().map_err(|e| Failed(format!("osascript: {e}")))?;
     let (ok, _, err) = crate::engines::collect(child, Duration::from_secs(20)).map_err(Failed)?;
     let app = if iterm { "iTerm2" } else { "Terminal" };

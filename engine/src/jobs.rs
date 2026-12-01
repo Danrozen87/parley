@@ -101,7 +101,7 @@ pub struct Project {
     /// As it is said: the folder's name, with its parent's before it when two share one.
     pub name: String,
     /// The folder's own name alone.
-    bare: String,
+    pub bare: String,
     pub trusted: bool,
     /// Made by parley under `projects_dir` (work.rs): work may start there without trust.
     pub made: bool,
@@ -266,7 +266,7 @@ fn by_rules(said: &str, wake: &[String], projects: &[Project]) -> Option<(Found,
 }
 
 /// Words a request for a change may open with, before its verb.
-const POLITE: &[&str] = &[
+pub const POLITE: &[&str] = &[
     "please",
     "can you",
     "could you",
@@ -585,7 +585,7 @@ fn lane_draft(name: &str, request: &str, heard: &str) -> Draft {
     } else {
         (heard.trim().to_string(), true)
     };
-    Draft { name, place: None, request, setup }
+    Draft { name, place: None, request, setup, open: crate::open::wants_terminal(heard).then(|| heard.trim().to_string()) }
 }
 
 /// The answer to "shop or shop admin?": a short sentence that names one of the two, said

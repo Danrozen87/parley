@@ -1386,11 +1386,16 @@ const MIC_ON: &[&str] = &[
     "microfono encendido",
 ];
 
+/// Parley's own follow: each file Claude edits opened in VS Code (follow.rs). Only wordings
+/// that name the editor, and the bare switches ("follow mode", "följläge"). "Follow along",
+/// "följ med" or "can I watch what you're doing in the browser" are asked of Claude, which
+/// shows its work with its own tools (the skill text says how).
 const FOLLOW_ON: &[&str] = &[
     "follow in vscode",
     "follow along in vscode",
     "follow me in vscode",
-    "follow along",
+    "follow mode",
+    "follow mode on",
     "open files in vscode",
     "open the files in vscode",
     "show me in vscode",
@@ -1400,7 +1405,6 @@ const FOLLOW_ON: &[&str] = &[
     "follow on",
     "folj med i vscode",
     "folj i vscode",
-    "folj med",
     "visa i vscode",
     "oppna filerna i vscode",
     "borja folja",
@@ -1432,6 +1436,8 @@ const FOLLOW_ON: &[&str] = &[
     "ver en vscode",
 ];
 
+/// Taken by parley only while its editor follow is on for the project (listen.rs); otherwise
+/// "stop following" is for Claude, which may be the one showing its work.
 const FOLLOW_OFF: &[&str] = &[
     "stop following",
     "stop following in vscode",
@@ -1441,6 +1447,7 @@ const FOLLOW_OFF: &[&str] = &[
     "stop opening files",
     "turn off follow",
     "follow off",
+    "follow mode off",
     "sluta folja",
     "sluta folja med",
     "folj inte med",
@@ -2128,12 +2135,51 @@ pub fn wake_call(text: &str, wake: &[String]) -> Option<Call> {
     Some(Call::Sentence(rest))
 }
 
+/// The name and nothing after it but filler: "Claude", "hey Claude", "Claude, please". A
+/// wake phrase ("Claude, wake up", "I'm back") is not the name alone, nor is "mic on".
+pub fn name_alone(text: &str, wake: &[String]) -> bool {
+    if hello_name(text, wake) {
+        return true;
+    }
+    addressed(text, wake).is_some_and(|rest| {
+        let folded = fold(&rest);
+        match trimmed(&folded, &[])[..] {
+            [] => true,
+            [one] => FILLER.contains(&one),
+            _ => false,
+        }
+    })
+}
+
+/// Did the recogniser hear the name itself: "Claude", or the first of `wake_words` when the
+/// user chose another name? The near misses after it ("cloud", "clawed") are not the name.
+pub fn exact_name(text: &str, wake: &[String]) -> bool {
+    fold(text).split(' ').any(|w| w == "claude" || wake.first().is_some_and(|k| k == w))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn wake() -> Vec<String> {
         ["claude", "cloud", "clawed", "claud", "klaud", "klod", "clode"].iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn only_the_name_itself_and_nothing_more_is_the_name_alone() {
+        let w = wake();
+        for alone in ["Claude.", "Claude?", "Hey Claude", "Claude, please.", "cloud"] {
+            assert!(name_alone(alone, &w), "{alone}");
+        }
+        for not in ["I'm back.", "You there?", "Back to work.", "Mic on.", "Unmute.", "Claude, wake up.", "Claude, run the tests."] {
+            assert!(!name_alone(not, &w), "{not}");
+        }
+        assert!(exact_name("Claude.", &w) && exact_name("Hey Claude, open Claude in shop", &w));
+        for near in ["Cloud.", "Clawed, run the tests", "I'm back", "hey Clyde"] {
+            assert!(!exact_name(near, &w), "{near}");
+        }
+        let mine = vec!["jarvis".to_string()];
+        assert!(exact_name("Jarvis?", &mine) && !exact_name("Travis", &mine));
     }
 
     fn r(text: &str) -> Route {
@@ -2530,10 +2576,16 @@ mod tests {
             "follow me in VSCode",
             "Claude, follow in V.S. Code",
             "Följ med i VS Code",
-            "följ med",
+            "Följ i VS Code",
+            "Se i VS Code",
+            "Följläge.",
+            "Follow mode.",
             "Folge in VS Code",
+            "Folgemodus",
             "Suis dans VS Code",
+            "Mode suivi",
             "Sigue en VS Code",
+            "Modo seguimiento",
         ] {
             assert_eq!(local(on), Some(Local::Follow(true)), "{on}");
         }
@@ -2558,6 +2610,27 @@ mod tests {
             "",
         ] {
             assert_eq!(local(ordinary), None, "{ordinary}");
+        }
+        // Asking to watch the work, anywhere and in any words, is for Claude: it shows its work
+        // with its own tools. Only the editor named, or the bare switch, is parley's follow.
+        for for_claude in [
+            "follow along",
+            "Let me follow along.",
+            "Can I follow your work in the browser?",
+            "Follow your work",
+            "Let me watch what you're doing.",
+            "Show me what you're working on in tldraw",
+            "Follow along in the document",
+            "Follow in the browser",
+            "Följ med.",
+            "Kan jag följa ditt jobb i webbläsaren?",
+            "Visa vad du jobbar med",
+            "Folge mit",
+            "Kann ich deine Arbeit im Browser verfolgen?",
+            "Je peux suivre ton travail dans le navigateur ?",
+            "¿Puedo seguir tu trabajo en el navegador?",
+        ] {
+            assert_eq!(local(for_claude), None, "{for_claude}");
         }
     }
 

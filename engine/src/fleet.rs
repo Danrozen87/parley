@@ -755,7 +755,7 @@ pub fn answer_with(all: &[Member], jobs: &[String], ask: Ask, lang: Option<&str>
     let work = crate::jobs::work_sessions();
     let live: Vec<&Member> = all.iter().filter(|m| m.live() && !crate::jobs::is_work(&m.sid, &work)).collect();
     if live.is_empty() && jobs.is_empty() {
-        return t(lang, Msg::NoSession).to_string();
+        return t(lang, if all.iter().any(Member::live) { Msg::NoSession } else { Msg::NothingOpen }).to_string();
     }
     let front = front(all).map(|f| all[f].sid.clone());
     let rank = |m: &&Member| {

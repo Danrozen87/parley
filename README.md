@@ -157,6 +157,11 @@ the newest message held for later.
 - **Follow in VS Code.** "Follow in VS Code" opens each file Claude edits, at the changed
   line, behind your current window unless VS Code is in front; "stop following" ends it.
   It is remembered per project; `parley follow on`, `off` or `status` work without voice.
+- **Following the work anywhere else.** Ask Claude: "Can I follow your work in the
+  browser?", "Let me watch what you're doing in tldraw." Claude does this with its own
+  tools: it opens the page, canvas or document it is working on behind your current window,
+  and says where to look. Only "Follow in VS Code" and the bare switches ("follow mode",
+  "följläge") are Parley's own; "follow along" and "följ med" go to Claude.
 - **Turning it off.** "Claude, voice off" stops at once. "Voice off" without the name is
   asked back ("Switch voice mode off?"), because it may have come from the room. You can
   also ask Claude ("we can turn voice off now"), type `/parley off`, or run `parley off` in
@@ -263,6 +268,69 @@ the newest message held for later.
   sessions' state, by the standby; "what needs me?" by a session's listener too, with more
   than one session open. `parley fleet` lists them.
 
+### From login, with no session open
+
+Off by default. `parley login on` starts the standby when you log in, so "Claude, ..." works
+before any Claude Code session is open; `parley login off` stops it and removes everything it
+registered, and `parley login status` (or `parley status`) says what it is doing.
+
+- **Resting.** It waits for the name, as the standby always does: short utterances,
+  recognised on this computer. It needs whisper-cli and its model, and `parley login on`
+  refuses without them (see "Privacy" below). It is not bound by `standby_hours`, parks
+  while a session's listener has the microphone and takes it back after, and ends at
+  `parley off` until the next login. A `parley off` given while the app or systemd is about
+  to start it again holds too (for ten minutes; the app's Start listening and `parley login
+  on` clear it).
+- **Only the name opens it.** With no session open, only the name itself, heard on this
+  computer, counts: "Claude" or "hey Claude". A near miss ("cloud", which a television says
+  all day), a wake phrase without the name ("I'm back", "you there", "back to work") and
+  "mic on" get nothing at all; the name with a wake phrase ("Claude, wake up") gets one line,
+  that no session is open. With sessions open, the standby wakes them as before.
+- **Full.** The name opens one request. "Claude" alone plays the armed sound, and the next
+  sentence is taken; "Claude, create a project, name it Presentation, open it in my
+  terminal" is taken past its pauses. **One request is at most 30 seconds of sound**, its
+  pauses included: one that runs on is dropped whole, with the sleep sound and nothing sent.
+  The request goes to the recogniser a session would use, then where it belongs. A
+  request cut off by `parley off`, Stop listening or the standby ending is dropped, never
+  transcribed. After the request, or after 8 seconds of silence (the sleep sound), it rests
+  again. A question parley asks back (what to call it, "Which one?") is answered in resting,
+  without the name: a short answer (3.6 seconds or less) is heard on this computer; a longer
+  one needs the name.
+- **What it can do with no session open:** start a new project or work in one, or open
+  Claude Code in a project (all three need `work_jobs = on`), look into a question (`jobs =
+  on`), answer "what's running?" and "what needs me?", and open or stop a job. "Claude, open
+  Claude in shop", "open the shop project in my terminal"; with `work_jobs = off` parley says
+  that work by voice is off and how to turn it on. Words that need a session ("Claude, run
+  the tests") get one line: "No session is open. I can open Claude in a project for you."
+- **Opened in your terminal.** A new project asked for with "open it in my terminal" (or "in
+  a new tab"), or a project opened by name, starts an ordinary `claude` there: a new tab in
+  iTerm2, a new window in Terminal.app, which parley names. Voice mode is on in it from the
+  start, it is in front, and your sentence is its first prompt, so you keep talking; its own
+  listener takes the microphone and the standby parks. **It runs in Claude Code's default
+  permission mode** (`--permission-mode default`), whatever your own default is, so nothing
+  a spoken first prompt asks for runs without a yes. Only folders Claude Code trusts, or one
+  parley made in `projects_dir`. For a folder parley just made, Claude Code asks once in that
+  window whether you trust it: answer at the keyboard. Your sentence counts as delivered
+  once the session's strip has taken it. If the session has not started within three
+  minutes (the trust question declined, `claude` failed) or its strip has not taken the
+  sentence within a minute, the standby says so once and keeps the sentence in the record
+  as held back. Without "open it", a new project is a background job as before. Only a
+  session parley opened gets voice mode this way: it carries a one-time token (one file per
+  token, `opened.<token>`, 0600) that its SessionStart hook checks, and a session you start
+  yourself never does. macOS only for now.
+- **macOS: the Parley app.** The small app install.sh builds for the strip's links runs it:
+  `parley login on` writes a LaunchAgent (`~/Library/LaunchAgents/dev.parley.bridge.plist`)
+  that starts the app at login. The app runs the standby, starts it again when it ends (2
+  seconds, doubling to 5 minutes), and shows a microphone in the menu bar: open while it
+  rests, filled while it takes a request, struck through when it does not listen. Its menu
+  has Stop listening, Start at login and Quit. With another standby at login already
+  listening (a second app, one started by hand), it says "Another Parley is listening" and
+  tries again later. macOS asks once whether Parley may use the
+  microphone; it asks again after a reinstall rebuilt the app.
+- **Linux:** a systemd user unit (`~/.config/systemd/user/parley-standby.service`) runs the
+  standby, restarted 30 seconds after it ends, five times in ten minutes at most. No menu
+  bar. **Windows:** not supported yet.
+
 ### Questions for a project nobody has open
 
 "Claude, in the shop repo, check why the tests failed and tell me." Said with the name to
@@ -317,7 +385,8 @@ job" stops it. A stopped session keeps its conversation: `claude agents` lists i
   file inside the folder ran unasked. Anything else that would ask for permission (a
   network command such as `curl` did) waits until you open the session and answer. Parley
   never answers a prompt for you, and never uses `bypassPermissions` or
-  `--dangerously-skip-permissions`.
+  `--dangerously-skip-permissions`. A session parley opens in your terminal by voice runs in
+  the default permission mode instead, which asks before every edit as well.
 - **Which folders.** Only folders Claude Code trusts, the same rule as for questions, or a
   folder parley made itself inside `projects_dir` (listed in `jobs.made` in the state
   directory, with what tells that folder from one put in its place later). Claude Code
@@ -335,7 +404,9 @@ job" stops it. A stopped session keeps its conversation: `claude agents` lists i
   control Terminal or iTerm2. On Linux and Windows parley says it cannot open one yet;
   `claude attach <id>` (the id is in `claude agents`) does it by hand.
 - **Voice in the opened session.** The session runs your plugins, parley's among them, with
-  voice mode off. Type `/parley` in it to talk to it.
+  voice mode off. Type `/parley` in it to talk to it. A project you ask to have opened in
+  your terminal from the start ("..., open it in my terminal") is an interactive session
+  with voice mode on instead (see "From login, with no session open").
 
 **A new project** is a short conversation. "Claude, start a new project called recipes and
 set up a small web app for my recipes" makes the folder and starts the work there. Parley
@@ -388,6 +459,7 @@ its bounds.
     parley status         what is on, who is listening, the standby
     parley fleet          every session parley knows of, and what needs you
     parley off            switch every session off and release the microphone
+    parley login          on, off or status for the standby at login, with no session open
     parley follow         on, off or status for following in VS Code
     parley log            recent activity (never your words)
     parley record export  the latest session's record (--format jsonl|md, --session, --since, --until)
@@ -454,6 +526,21 @@ tool, and nothing types into your terminal.
   default), the microphone stays open** while any session has voice mode on or asleep, up to
   `standby_hours` (8) after you last used parley, and macOS shows it in use all that time.
   `parley off` ends all of it; `standby = off` keeps the microphone closed between listeners.
+  **With `parley login on`, the microphone is open from login** whenever no session's
+  listener holds it, all day, and the menu bar (on macOS) shows it.
+- **The standby at login sends nothing while it rests.** At login nobody has used parley, so
+  the cloud window above is closed, and this standby never opens it: without whisper-cli
+  and its model it keeps the microphone closed and says so (`parley login status`, the menu
+  bar), and `parley login on` refuses. Resting, it hears short utterances on this computer
+  and drops everything that is not the name. With no session open, only the name itself
+  opens the full mode: never a near miss such as "cloud", a wake phrase without the name, or
+  "mic on". Only then does the request that follows go to the recogniser a session uses
+  (ElevenLabs, unless `stt = whisper`), the same rule as for any sentence said by name, and
+  at most 30 seconds of it: a longer one is dropped whole and nothing of it is sent, and one
+  cut off by `parley off` or Stop listening is never transcribed. Answers to its own
+  questions without the name are heard on this computer, as in resting. Nothing it hears is
+  kept or logged. Opening Claude Code in a project by voice needs `work_jobs = on`, and that
+  session runs in the default permission mode.
 - **What the standby does with what it hears.** It looks at utterances of 3.6 seconds or
   less, and, with a local recogniser, at the first two seconds of longer ones. With
   whisper-cli and its model installed, they are transcribed on this computer and nothing
@@ -503,6 +590,9 @@ tool, and nothing types into your terminal.
   | a step Claude takes that could go either way, with `wake = smart` | Anthropic, through your Claude Code login | Claude's description of the step (never a command line) and the last 1,500 characters of the session, for one word. Without an Anthropic key, the step's description again, for the line that is said. |
   | "in the shop repo, ..." for a project nobody has open | Anthropic, through your Claude Code login | With `wake = smart`: the sentence, the open sessions' names and the names of the folders Claude Code knows, for one line. For a question: the request, to a headless `claude -p` in that folder that reads its files (Read, Grep and Glob only). For work (`work_jobs = on`): the request, on stdin, to a background session of Claude Code in that folder with your own settings, which can edit its files. |
   | speech the standby hears | nowhere with whisper-cli; ElevenLabs without it | Short utterances, to find the name. |
+  | speech the standby at login hears while it rests | nowhere | Nothing: it listens only with whisper-cli. |
+  | a request after the name, to a standby (full mode) | ElevenLabs, or nowhere with `stt = whisper` | That request, as any turn said by name, at most 30 seconds of sound. With no session open, only the name itself opens it. An answer to a question it asked, without the name, is heard with whisper-cli as in resting. |
+  | "open it in my terminal", "open Claude in shop" (`work_jobs = on`) | your terminal, through `osascript` | The folder and the `claude` command with `--permission-mode default`, and a one-time token. Your sentence waits in the state directory (`opened.<token>`, 0600) and reaches the session as its first prompt through its strip, never on a command line. |
   | an answer to a prompt read aloud | your Claude Code session | "Yes", "no", "always", an option, or your sentence as the reason a call was refused. |
   | parley's own commands (voice off, mute, now, cancel, follow, read back, forget) | nowhere | Nothing. |
 
@@ -563,7 +653,7 @@ never taken.
 
 ## What has been verified, and what has not
 
-**By the test suite** (`cd engine && cargo test --release`; 448 tests, about three minutes once built,
+**By the test suite** (`cd engine && cargo test --release`; 477 tests, about three minutes once built,
 and three more run by hand against the real small model):
 it passes on macOS on Apple Silicon. CI runs it on macOS and Linux, and on Windows without
 failing the run; the engine and every test compile for `x86_64-pc-windows-msvc`. The
@@ -613,7 +703,32 @@ late, one with none) and a Swedish one were read as `new`, and "the new project 
 well", "the new project called for a rewrite" and "tell me about the project" as `none`,
 in 0.6 to 1.4 s.
 
+**The standby at login** is tested the same way (`engine/tests/at_login.rs`): with no
+session and past `standby_hours`, parking for a listener and taking the microphone back,
+the name alone and then a long request, the owner's sentence in one breath, falling back to
+resting after silence, nothing sent while it rests or without whisper-cli, a job and a new
+project started with no session open, the terminal asked for `claude` with the one-time
+token and the default permission mode (a stand-in `osascript`), the opened session's voice
+mode and first prompt, delivered only once its strip took it, and kept and said once when
+the session did not start or its strip did not take it, two opens each with a token of
+their own, opening refused with `work_jobs = off`, wake phrases, "mic on" and a near miss
+opening nothing with no session open, a request past 30 seconds dropped whole, a request cut
+off by `parley off` never sent, a long answer without the name not taken, its own question
+not taken for the answer (a stand-in microphone that hears the speaker), a `parley off`
+holding while it is about to be started again, one
+standby at a time, and `parley login on|off|status` writing and removing the LaunchAgent or
+the systemd unit in a scratch home with stand-ins for `launchctl` and `systemctl`. The
+Parley app is built by `scripts/check.sh` and its menu and restart logic checked
+(`clicks/BridgeCheck.swift`); its menu bar item, the microphone prompt and a real login
+were not seen on a screen.
+
 **Not verified:**
+
+- The standby at login on a real Mac: the LaunchAgent starting the app at login, macOS
+  asking for the microphone for Parley, the menu bar item, a session opened in a real
+  Terminal or iTerm2 tab with voice mode on, and Claude Code's trust question there. On
+  Linux: the systemd user unit, and whether a user service reaches the sound server
+  (PipeWire or PulseAudio) on a given desktop.
 
 - A real microphone in a real room over a day of use, with a strong main model.
 - Linux and Windows with a real microphone and speaker, and Claude Code's hooks on either.

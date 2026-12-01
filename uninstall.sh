@@ -4,7 +4,21 @@
 
 set -uo pipefail
 
+[ -x "$HOME/.local/bin/parley" ] && "$HOME/.local/bin/parley" login off >/dev/null 2>&1
 [ -x "$HOME/.local/bin/parley" ] && "$HOME/.local/bin/parley" off >/dev/null 2>&1
+# The standby at login, should `parley login off` not have run: the LaunchAgent on macOS,
+# the systemd user unit on Linux.
+AGENT="$HOME/Library/LaunchAgents/dev.parley.bridge.plist"
+if [ -f "$AGENT" ]; then
+  launchctl bootout "gui/$(id -u)/dev.parley.bridge" >/dev/null 2>&1
+  rm -f "$AGENT"
+fi
+UNIT="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/parley-standby.service"
+if [ -f "$UNIT" ]; then
+  systemctl --user disable --now parley-standby.service >/dev/null 2>&1
+  rm -f "$UNIT"
+  systemctl --user daemon-reload >/dev/null 2>&1
+fi
 if command -v claude >/dev/null 2>&1; then
   claude plugin uninstall parley-spoken@parley >/dev/null 2>&1
   claude plugin uninstall parley@parley >/dev/null 2>&1

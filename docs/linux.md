@@ -94,7 +94,23 @@ your distribution's own packages.
 - **Follow in VS Code** always uses the `code` command, which may bring VS Code to the
   front. Only macOS can open a file behind the window you are in.
 - **"Claude, open shop"** cannot open a terminal on a work job yet: parley says so.
-  `claude attach <id>` (the id is in `claude agents`) opens it by hand.
+  `claude attach <id>` (the id is in `claude agents`) opens it by hand. The same goes for
+  "open Claude in shop" and a new project asked for with "open it in my terminal".
+- **The standby at login** (`parley login on`) is a systemd user unit,
+  `~/.config/systemd/user/parley-standby.service`, that runs `parley standby always`; there
+  is no menu bar item. `systemctl --user status parley-standby` shows it, `parley login off`
+  stops it and removes the unit. It needs whisper-cli and its model. It starts with your
+  user's systemd manager, after PipeWire or PulseAudio where those are user services, and
+  reaches the microphone through the same sound server your desktop uses. Not checked: a
+  machine where the sound server runs only inside the graphical session, or where systemd
+  starts your user manager at boot (`loginctl enable-linger`), before any sound server; the
+  standby then retries the microphone every half minute at most. It is restarted 30 seconds
+  after it ends, five times in ten minutes at most, and not after `parley off`. A `parley off`
+  holds for ten minutes for a standby that starts after it, so one given during those 30
+  seconds holds too; logging in again within those ten minutes leaves it off until `parley
+  login on`. With no session open only the name itself opens a request (never "cloud" or "I'm
+  back"), and one request is at most 30 seconds of sound. If the parley binary's path has a
+  line break in it, `parley login on` refuses; `%` and `$` in it are escaped for systemd.
 
 ## The ten likeliest problems
 

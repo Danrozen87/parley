@@ -351,6 +351,9 @@ pub struct World {
     pub dir: PathBuf,
     pub vars: Vec<(String, String)>,
     pub owner: bool,
+    /// Every process this world started, shared with its copies (`with`): ended when the
+    /// world is dropped, a failed test's included.
+    pub started: Arc<Mutex<Vec<u32>>>,
 }
 
 impl World {
@@ -381,6 +384,10 @@ impl World {
         fake_in(&dir, "lsappinfo", "exit 1");
         // And the real `osascript`, which opens terminal windows for a work job (work.rs).
         fake_in(&dir, "osascript", "exit 1");
+        // And the real `launchctl` and `systemctl`: a test must never register anything to
+        // start at login (login.rs).
+        fake_in(&dir, "launchctl", "exit 1");
+        fake_in(&dir, "systemctl", "exit 1");
         let p = |s: &str| dir.join(s).display().to_string();
         let system: &[&str] = if cfg!(windows) { &["C:\\Windows\\System32"] } else { &["/usr/bin", "/bin"] };
         let path = std::env::join_paths(std::iter::once(dir.join("bin")).chain(system.iter().map(PathBuf::from))).unwrap();
@@ -407,7 +414,7 @@ impl World {
             ("PARLEY_KEYSTORE".to_string(), if cfg!(windows) { "off".to_string() } else { String::new() }),
             ("T".to_string(), p("")),
         ];
-        let mut world = World { dir, vars, owner: true };
+        let mut world = World { dir, vars, owner: true, started: Arc::new(Mutex::new(Vec::new())) };
         // Every program is started with only these variables. On Windows a process also
         // needs a few of the system's own to run at all: without `SystemRoot` Winsock does
         // not start (os error 10106), and nothing can reach the network.
@@ -428,7 +435,7 @@ impl World {
 
     /// The same world seen with one variable changed.
     pub fn with(&self, key: &str, value: &str) -> World {
-        World { dir: self.dir.clone(), vars: self.vars.clone(), owner: false }.set(key, value)
+        World { dir: self.dir.clone(), vars: self.vars.clone(), owner: false, started: self.started.clone() }.set(key, value)
     }
 
     pub fn set(mut self, key: &str, value: &str) -> World {
@@ -588,6 +595,7 @@ sleep 1",
             .stderr(Stdio::null())
             .spawn()
             .unwrap();
+        self.track(child.id());
         std::fs::write(self.state(&format!("{sid}.aside")), child.id().to_string()).unwrap();
         std::fs::write(self.state(&format!("{sid}.work")), "").unwrap();
         let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().saturating_sub(ago).as_millis() as u64;
@@ -606,8 +614,62 @@ sleep 1",
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
+        self.track(child.id());
         child.stdin.take().unwrap().write_all(stdin.as_bytes()).unwrap();
         child
+    }
+
+    /// A process this world started, to be ended with it.
+    pub fn track(&self, pid: u32) {
+        self.started.lock().unwrap_or_else(|e| e.into_inner()).push(pid);
+    }
+
+    /// End every parley process of this world that is still there: those it started, and
+    /// those they started that wrote their id down (the standby, the listener holding the
+    /// microphone, the standby started at login, a job). A test that failed half way leaves
+    /// none behind.
+    pub fn end_processes(&self) {
+        let mut pids: Vec<u32> = self.started.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let first = |name: &str| std::fs::read_to_string(self.state(name)).ok().and_then(|s| s.split_whitespace().next().and_then(|p| p.parse::<u32>().ok()));
+        pids.extend(["standby", "standby.always", "mic.holder", "bridge.pid"].into_iter().filter_map(first));
+        for e in std::fs::read_dir(self.state("")).into_iter().flatten().flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            if name.ends_with(".job") {
+                let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(e.path()).unwrap_or_default()).unwrap_or_default();
+                pids.extend(v["pid"].as_u64().map(|p| p as u32));
+            } else if name.ends_with(".aside") {
+                pids.extend(first(&name));
+            }
+        }
+        for pid in pids {
+            if pid > 0 && alive(pid as i32) && self.ours(pid) {
+                kill(pid);
+            }
+        }
+    }
+
+    /// Is this process one of this world's own? Every program a world starts gets its state
+    /// directory in its environment, and passes it on to what it starts (the standby, a
+    /// floor, a stand-in), so a process id that was taken since by another program, or by
+    /// a parallel test's parley, is never this world's. On Windows, where a process's
+    /// environment cannot be read from outside, the name is all there is: parley's own.
+    pub fn ours(&self, pid: u32) -> bool {
+        let mine = format!("PARLEY_STATE={}", self.state("").display().to_string().trim_end_matches(['/', '\\']));
+        #[cfg(target_os = "macos")]
+        return Command::new("ps")
+            .args(["-E", "-p", &pid.to_string(), "-o", "command="])
+            .output()
+            .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).split_whitespace().any(|w| w == mine));
+        #[cfg(all(unix, not(target_os = "macos")))]
+        return std::fs::read(format!("/proc/{pid}/environ")).is_ok_and(|env| env.split(|b| *b == 0).any(|v| v == mine.as_bytes()));
+        #[cfg(not(unix))]
+        {
+            let _ = mine;
+            Command::new("tasklist")
+                .args(["/FI", &format!("PID eq {pid}"), "/NH"])
+                .output()
+                .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).to_lowercase().contains("parley"))
+        }
     }
 
     pub fn run(&self, args: &[&str], stdin: &str) -> Out {
@@ -634,6 +696,7 @@ sleep 1",
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
+        self.track(child.id());
         drop((child.stdout.take(), child.stderr.take()));
         child.stdin.take().unwrap().write_all(stdin.as_bytes()).unwrap();
         exited_within(&mut child, 10).expect("the hook exits")
@@ -699,6 +762,16 @@ pub fn alive(pid: i32) -> bool {
         .args(["/FI", &format!("PID eq {pid}"), "/NH"])
         .output()
         .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains(&pid.to_string()));
+}
+
+/// End a process at once.
+pub fn kill(pid: u32) {
+    #[cfg(unix)]
+    unsafe {
+        libc::kill(pid as i32, libc::SIGKILL);
+    }
+    #[cfg(not(unix))]
+    let _ = Command::new("taskkill").args(["/F", "/PID", &pid.to_string()]).output();
 }
 
 /// Write an empty flag and mark it as written now, as parley does (`os::touch`): on Windows
@@ -768,8 +841,11 @@ impl Drop for World {
         while !self.session_files(".aside").is_empty() && began.elapsed() < Duration::from_secs(2) {
             std::thread::sleep(Duration::from_millis(10));
         }
+        let left = !self.session_files(".aside").is_empty();
+        // Whatever is still running ends now, a failed test's standby included.
+        self.end_processes();
         if !std::thread::panicking() {
-            assert!(self.session_files(".aside").is_empty(), "a companion process outlived its session");
+            assert!(!left, "a companion process outlived its session");
             let _ = std::fs::remove_dir_all(&self.dir);
         }
     }

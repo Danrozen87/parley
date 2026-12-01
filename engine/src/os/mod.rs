@@ -394,22 +394,31 @@ pub enum OpenError {
     Failed(String),
 }
 
-/// Open a terminal tab that runs `program` with `args` (`claude attach <id>`, work.rs).
-/// `choice` is the `terminal` setting: `terminal`, `iterm`, or `auto` for the app parley
-/// itself runs in (`TERM_PROGRAM`), Terminal when that is not known. Only macOS can, for
-/// now: Terminal.app and iTerm2, through `osascript`. Returns the app it used.
-pub fn open_terminal(choice: &str, program: &Path, args: &[&str]) -> Result<&'static str, OpenError> {
+/// Open a terminal tab that runs `program` with `args` (`claude attach <id>`, work.rs), in
+/// the folder `dir` when one is given (`claude /parley` in a project, open.rs). `choice` is
+/// the `terminal` setting: `terminal`, `iterm`, or `auto` for the app parley itself runs in
+/// (`TERM_PROGRAM`), Terminal when that is not known. Only macOS can, for now: Terminal.app
+/// and iTerm2, through `osascript`. Returns the app it used.
+pub fn open_terminal(choice: &str, dir: Option<&Path>, program: &Path, args: &[&str]) -> Result<&'static str, OpenError> {
     #[cfg(target_os = "macos")]
-    return platform::open_terminal(choice, program, args);
+    return platform::open_terminal(choice, &command_line(dir, program, args));
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (choice, program, args);
+        let _ = (choice, command_line(dir, program, args));
         Err(OpenError::Unsupported)
     }
 }
 
+/// The line a terminal runs: every word quoted for the shell, after a `cd` into `dir`.
+fn command_line(dir: Option<&Path>, program: &Path, args: &[&str]) -> String {
+    let words: Vec<String> = std::iter::once(program.display().to_string()).chain(args.iter().map(|a| a.to_string())).map(|w| sh_quote(&w)).collect();
+    match dir {
+        Some(d) => format!("cd {} && {}", sh_quote(&d.display().to_string()), words.join(" ")),
+        None => words.join(" "),
+    }
+}
+
 /// A word for a POSIX shell, in single quotes when it needs any.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn sh_quote(word: &str) -> String {
     if !word.is_empty() && word.chars().all(|c| c.is_ascii_alphanumeric() || "-_./:=@%+".contains(c)) {
         word.to_string()

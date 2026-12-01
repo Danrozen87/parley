@@ -96,7 +96,12 @@ Claude Code. `parley log` (the last 60 lines) then also says when each hook bega
 ended.
 
 **"Claude, open shop"** cannot open a terminal on a work job on Windows yet: parley says so.
-`claude attach <id>` (the id is in `claude agents`) opens it by hand.
+`claude attach <id>` (the id is in `claude agents`) opens it by hand. "Open Claude in shop"
+and "open it in my terminal" are not there either.
+
+**The standby at login** (`parley login on`) is not supported on Windows yet: the command
+says so and registers nothing. The standby still starts with your first voice session, as
+before.
 
 ## The ten likeliest problems
 

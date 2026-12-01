@@ -1356,7 +1356,9 @@ fn follow_is_switched_by_voice_without_a_round_trip_to_claude() {
     w.turn_on(SID);
     let out = w.run(&["hook"], &event("Stop", json!({ "cwd": proj, "last_assistant_message": "" })));
     assert_eq!(out.code, 2);
-    assert!(out.stderr.contains("\n\nrun the tests\n\n") && !out.stderr.to_lowercase().contains("follow") && !out.stderr.contains("Följ"), "{}", out.stderr);
+    // What the user said, before the note that rides along (which tells Claude how to follow).
+    let words = out.stderr.split("Speak as you go").next().unwrap();
+    assert!(words.contains("\n\nrun the tests\n\n") && !words.to_lowercase().contains("follow") && !words.contains("Följ"), "{}", out.stderr);
     assert_eq!(mock.spoken(), ["Following in VS Code.", "Not following."], "the third came from kept sound");
     assert!(w.run_in(&proj, &["follow"]).stdout.contains("follow       on for"));
 
@@ -1382,6 +1384,25 @@ fn follow_is_switched_by_voice_without_a_round_trip_to_claude() {
     w.run(&["hook"], &event("Stop", json!({ "cwd": proj, "last_assistant_message": "" })));
     assert_eq!(mock.spoken(), ["I can't find VS Code."]);
     assert!(w.run_in(&proj, &["follow"]).stdout.contains("follow       off for"));
+}
+
+#[test]
+fn asking_to_watch_the_work_anywhere_else_reaches_claude() {
+    // Following in the browser, a canvas or a document is Claude's to do with its own tools.
+    // "Stop following" is parley's only while its editor follow is on.
+    for said in ["Can I follow your work in the browser?", "Följ med.", "Let me follow along.", "Stop following."] {
+        let mock = Mock::start(vec![pcm(100)], vec![h(said)]);
+        let w = World::new(Some(&mock), "follow = off", &one_utterance());
+        w.fake_code(false);
+        let proj = w.project("proj");
+        w.turn_on(SID);
+        let out = w.run(&["hook"], &event("Stop", json!({ "cwd": proj, "last_assistant_message": "" })));
+        assert_eq!(out.code, 2, "{said}");
+        assert!(out.stderr.contains(&format!("\n\n{said}\n\n")), "{said}: {}", out.stderr);
+        assert!(mock.spoken().is_empty(), "no receipt from parley: {said} {:?}", mock.spoken());
+        assert!(w.run_in(&proj, &["follow"]).stdout.contains("follow       off for"), "{said}");
+        assert_eq!((w.read("open.args"), w.read("code.args")), (String::new(), String::new()));
+    }
 }
 
 #[test]

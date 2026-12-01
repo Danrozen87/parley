@@ -97,6 +97,15 @@ shell_scripts() {
   shellcheck install.sh uninstall.sh .github/linux-install-check.sh scripts/check.sh scripts/hooks/pre-push
 }
 
+# The macOS app (clicks/) builds as install.sh builds it, and its bridge logic passes its checks.
+clicks() (
+  built=$(mktemp -d)
+  trap 'rm -rf "$built"' EXIT
+  swiftc -O -o "$built/Parley" clicks/Parley.swift clicks/Bridge.swift &&
+    swiftc -o "$built/bridge-check" clicks/Bridge.swift clicks/BridgeCheck.swift &&
+    "$built/bridge-check"
+)
+
 echo "Checks in $root"
 echo
 run "versions agree" versions
@@ -117,6 +126,11 @@ if command -v claude >/dev/null 2>&1; then
   run "plugins validate and test" plugins
 else
   skip "plugins validate and test" "claude is not on PATH"
+fi
+if [ "$(uname -s)" = Darwin ] && command -v swiftc >/dev/null 2>&1; then
+  run "the macOS app builds" clicks
+else
+  skip "the macOS app builds" "no swiftc (macOS only)"
 fi
 if cargo deny --version >/dev/null 2>&1; then
   run "cargo deny" in_engine cargo deny --locked check

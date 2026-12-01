@@ -39,7 +39,9 @@ mod jobs;
 mod lane;
 mod listen;
 mod live;
+mod login;
 mod new_project;
+mod open;
 mod os;
 mod pending;
 mod recap;
@@ -74,6 +76,7 @@ parley: hands-free voice for Claude Code
                       parley status      what is on, who is listening, the standby
                       parley fleet       every Claude Code session parley knows of, and what needs you
                       parley off         switch every session off and release the microphone
+                      parley login       listen for the name from login, with no session open: on, off, status
                       parley follow      open the files Claude edits in VS Code: on, off, status
                       parley voices      list your ElevenLabs voices
                       parley say TEXT    speak TEXT through the configured chain
@@ -102,7 +105,7 @@ fn main() {
         Some("lane") => lane::run(),                                    // likewise: see lane.rs
         Some("recap") => recap::run(),                                  // likewise: see recap.rs
         Some("floor") => listen::floor_run(),                           // likewise: see listen.rs
-        Some("standby") => standby::run(),                              // likewise: see standby.rs
+        Some("standby") => standby::run(arg(1) == Some("always")),      // likewise, or at login (login.rs): see standby.rs
         Some("job") => jobs::run(),                                     // likewise: see jobs.rs
         Some("work") => work::run(),                                    // likewise: see work.rs
         Some("fleet") if arg(1) == Some("line") => fleet::line(arg(2)), // the strip's fleet segment
@@ -113,6 +116,7 @@ fn main() {
         Some("key") => doctor::key(arg(1), arg(2)),
         Some("where") => doctor::place(arg(1)),
         Some("follow") => follow::command(arg(1)),
+        Some("login") => login::command(arg(1)),
         Some("on") => doctor::on(arg(1)),
         Some("off") => doctor::off(),
         Some("status") => doctor::status(),

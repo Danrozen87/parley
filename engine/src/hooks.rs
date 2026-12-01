@@ -378,6 +378,8 @@ pub fn all_off() {
             s.set_on(false, "");
         }
     }
+    // And the one started at login, until the next login or until it is started again.
+    crate::standby::end_always();
     ask_to_yield(None);
 }
 
@@ -402,6 +404,16 @@ fn handle(role: Option<&str>, traced: &std::cell::Cell<Option<(String, Instant)>
     // The common case, voice mode off everywhere: leave before parsing what may be a
     // multi-megabyte tool result. Only a typed `/parley` can change that state. The one
     // other reason to stay is an edit in a project that follows in VS Code.
+    // A session parley opened by voice in a terminal: voice mode on from its start (open.rs).
+    // Only such a session has `PARLEY_OPENED`; one the user starts never does. The event is
+    // read from its name, never from the text: a prompt or a reply may quote the word.
+    if role.is_none() && input.contains("SessionStart") {
+        if let Ok(v) = serde_json::from_str::<Value>(&input) {
+            if v["hook_event_name"] == "SessionStart" {
+                return std::env::var("PARLEY_OPENED").map_or(0, |nonce| crate::open::arrived(&v, &nonce));
+            }
+        }
+    }
     let names: Vec<String> = fs::read_dir(state_dir()).map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect()).unwrap_or_default();
     // A session asleep after voice mode went off by voice still reports what it does, so
     // that "what needs me?" knows (fleet.rs).
@@ -539,7 +551,7 @@ fn presence(st: &Session, event: &str, v: &Value) {
     }
 }
 
-fn context(event: &str, text: &str) -> i32 {
+pub fn context(event: &str, text: &str) -> i32 {
     out!("{}", json!({ "hookSpecificOutput": { "hookEventName": event, "additionalContext": text } }));
     0
 }
@@ -628,6 +640,8 @@ fn prompt(st: &Session, v: &Value) -> i32 {
             }
             if spoken {
                 let _ = fs::remove_file(st.path("inbox"));
+                // The first prompt of a session parley opened by voice is in the record from now (open.rs).
+                crate::open::delivered(st, &Cfg::load(), Some(raw));
                 return context("UserPromptSubmit", &format!("🎙 The user said this by voice. Speech-to-text can mishear; if it is unclear or would trigger something destructive, ask before acting. {NOTE}{}", crate::replies::note(st, &Cfg::load())));
             }
             context("UserPromptSubmit", &format!("🎙 Voice mode is on. {NOTE}{}", crate::replies::note(st, &Cfg::load())))

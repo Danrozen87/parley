@@ -143,7 +143,9 @@ The manual's *Settings worth knowing* explains the rest that matter in use;
 The microphone is open while voice mode is on. When a session stops listening, the standby
 (on by default) keeps it open for every session with voice mode on or asleep, for up to eight
 hours after you last used Parley; `parley off` closes it, and `standby = off` keeps it closed
-between listeners. With ElevenLabs, everything said while Parley listens goes to ElevenLabs to
+between listeners. Nothing listens before you open a session unless you run `parley login
+on`, which starts the standby at login; it needs the offline setup from step 3 and sends
+nothing while it waits for the name. With ElevenLabs, everything said while Parley listens goes to ElevenLabs to
 be transcribed, including speech not meant for Claude. While voice mode is on, each session is
 kept in full in Parley's state directory, readable by you alone, for seven days; say "forget
 what you heard" or run `parley record wipe` to delete it, or set `record = off`. The manual's

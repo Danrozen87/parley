@@ -377,6 +377,11 @@ pub fn standby(cfg: &Cfg) -> Line {
     line(Mark::Note, "standby", format!("{running}; recognises {}", crate::standby::how(cfg)))
 }
 
+/// The standby at login (login.rs): on or off, and what it is doing.
+pub fn at_login(cfg: &Cfg) -> Line {
+    line(Mark::Note, "at login", crate::login::doctor_line(cfg))
+}
+
 /// The handler for the strip's `parley://` links: registered, and pointing at a program that is there.
 pub fn links() -> Line {
     let fix = if cfg!(target_os = "macos") {
@@ -488,6 +493,7 @@ pub fn report(to: Option<&str>) -> i32 {
     all.extend(claude.lines);
     all.extend(hooks(claude.folder.as_deref()));
     all.push(standby(&cfg));
+    all.push(at_login(&cfg));
     all.push(links());
     let fails = all.iter().filter(|l| l.mark == Mark::Fail).count();
     let mut text = vec![
