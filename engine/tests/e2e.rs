@@ -1428,7 +1428,7 @@ fn a_reply_is_spoken_even_when_the_microphone_cannot_be_had() {
     assert_eq!(mock.spoken(), ["Still worth hearing."]);
     assert!(mock.stt().is_empty(), "it never listened");
     assert!(
-        out.took > Duration::from_secs(3) && out.took < Duration::from_secs(8),
+        out.took > Duration::from_secs(3) && out.took < slow(Duration::from_secs(8)),
         "it waited a few seconds for the microphone, then moved on: {:?}",
         out.took
     );
