@@ -680,7 +680,7 @@ fn line_for(m: &Member, lang: Option<&str>) -> String {
 
 /// News older than this is not said unasked: "what needs me?" still has it.
 const NEWS_FRESH_MS: u64 = 10 * 60 * 1000;
-/// How long after news was said "take me there", "switch" or "yes" goes there (front.rs).
+/// How long after news was said "take me there" or "switch" goes there (front.rs).
 pub const GO_FOR_MS: u64 = 25_000;
 
 /// What a session has for the user, as a key that changes with each new thing: a wait that

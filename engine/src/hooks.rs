@@ -616,7 +616,7 @@ fn prompt(st: &Session, v: &Value) -> i32 {
             // The working pulse for this turn too; there are no spoken words to say back. A
             // notification arrives in the middle of a turn as well, where a companion is at work already.
             if !(notification && live::companion_alive(st)) {
-                live::spawn(&Cfg::load(), &live::Job { st, lang: None, said: "", prev: None, transcript: v["transcript_path"].as_str(), receipt: None });
+                live::spawn(&Cfg::load(), &live::Job::pulse(st, None, v["transcript_path"].as_str()));
             }
             // A prompt the strip submitted for the listener is the user speaking (listen.rs, `as_prompt`).
             let spoken = fs::read_to_string(st.path("inbox")).is_ok_and(|inbox| inbox.split_once('\n').is_some_and(|(_, said)| said.trim() == raw.trim()));

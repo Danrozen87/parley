@@ -46,18 +46,6 @@ fn finish_jobs(w: &World, count: usize) {
     wait_long("the watchers to end", || w.log().matches("is done after").count() >= count);
 }
 
-fn wait_long(what: &str, mut ready: impl FnMut() -> bool) {
-    let began = std::time::Instant::now();
-    while !ready() {
-        assert!(began.elapsed() < slow(Duration::from_secs(25)), "timed out waiting for {what}");
-        std::thread::sleep(Duration::from_millis(25));
-    }
-}
-
-fn now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64
-}
-
 /// Folders, in this order, so that the last made is the most recent.
 fn folders(base: &Path, names: &[&str]) {
     for n in names {
@@ -86,12 +74,6 @@ fn standby_world(mock: &Mock) -> World {
     std::fs::write(w.state(&format!("{SID}.offvoice")), format!("{}\n/work/parley", now() + 600_000)).unwrap();
     std::fs::write(w.dir.join(".claude.json"), json!({ "projects": {} }).to_string()).unwrap();
     w
-}
-
-fn start_standby(w: &World) -> Child {
-    let child = w.spawn(&["standby"], "{\"why\":\"a test\"}");
-    wait_for("the standby to listen", || std::fs::read_to_string(w.state("mic.holder")).is_ok_and(|s| s.ends_with(" standby")));
-    child
 }
 
 /// One utterance to the standby; `n` is how many lines should have been said after it.

@@ -26,9 +26,9 @@
 //! a typed `parley off`, or `standby_hours` after the user last used parley.
 //!
 //! Privacy is the rule here, not a setting: what the room says all day must not stream to a
-//! service. The detector (`Detector`) takes only utterances of about three seconds or less
-//! (an energy gate), and transcribes them on this computer with whisper-cli when it is
-//! installed. Without a local recogniser the standby still works, but only for
+//! service. The detector (`Detector`) takes only utterances of 3.6 seconds or less (an
+//! energy gate), and transcribes them on this computer with whisper-cli when it is
+//! installed; of a longer one, only the first two seconds, and only on this computer. Without a local recogniser the standby still works, but only for
 //! `standby_cloud_minutes` after the user last used parley, and short utterances go to
 //! ElevenLabs in that window; `parley status` and the README say so. Nothing heard is kept
 //! or logged beyond "dropped (N words)".
@@ -190,7 +190,7 @@ impl Detector for Gate {
             log(&format!("standby: dropped ({ms} ms of speech, too long to send for a call)"));
             return None;
         };
-        let words = text::fold(&heard).split(' ').filter(|w| !w.is_empty()).count();
+        let words = text::word_count(&heard);
         match route::wake_call(&heard, &self.wake) {
             Some(call) => Some(Hit { confidence: confidence(&heard, &self.wake), call, pcm, lang, ended, named: true }),
             None if crate::jobs::awaiting() || crate::front::standby_asking() || fleet::news().is_some() => {
@@ -255,7 +255,7 @@ pub fn wake(m: &Member, cfg: &Cfg, lang: Option<&str>, via: &str) -> bool {
     let Some(st) = restore(m, cfg, via) else { return false };
     fleet::set_front(&st.sid);
     fleet::used();
-    let budget = Duration::from_millis(cfg.num("lane_budget_ms", 200.0, 5000.0).min(900.0) as u64);
+    let budget = lane::budget(cfg).min(Duration::from_millis(900));
     let written = if lane::wanted(cfg) { lane::sign_of_life(&st, &m.name, lang, budget) } else { None };
     log(&format!("{}: woken ({via}), its sign of life {}", m.name, if written.is_some() { "in the model's words" } else { "from the pool" }));
     let line = written.unwrap_or_else(|| alive_line(lang).to_string());

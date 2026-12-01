@@ -871,3 +871,56 @@ pub fn exited_within(child: &mut Child, secs: u64) -> Option<i32> {
     let _ = child.kill();
     None
 }
+
+/// Wait until `ready`, for 25 seconds at most (stretched on a slow machine): for a background
+/// job or a standby, which take longer than `wait_for` allows.
+pub fn wait_long(what: &str, mut ready: impl FnMut() -> bool) {
+    let began = std::time::Instant::now();
+    while !ready() {
+        assert!(began.elapsed() < slow(Duration::from_secs(25)), "timed out waiting for {what}");
+        std::thread::sleep(Duration::from_millis(25));
+    }
+}
+
+/// Milliseconds since the epoch, as parley writes its times.
+pub fn now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64
+}
+
+/// A world without the check-ins, which would otherwise speak while a test listens.
+pub fn quiet_world(mock: &Mock, config: &str, mic: &[u8]) -> World {
+    World::new(Some(mock), &format!("heartbeat = off\n{config}"), mic)
+}
+
+/// Is the session's `<SID>.<kind>` flag file there?
+pub fn flag(w: &World, kind: &str) -> bool {
+    w.state(&format!("{SID}.{kind}")).exists()
+}
+
+/// What the standby's `whisper-cli` hears next.
+pub fn hears(w: &World, words: &str) {
+    std::fs::write(w.dir.join("whisper.say"), format!("{words}\n")).unwrap();
+}
+
+/// One short utterance, fed to the standby by writing the microphone file anew.
+pub fn speak(w: &World, words: &str) {
+    hears(w, words);
+    feed_mic(w, &audio(&[Quiet(400), Talk(900), Quiet(1500)]));
+}
+
+/// The standby, started and holding the microphone.
+pub fn start_standby(w: &World) -> Child {
+    let child = w.spawn(&["standby"], "{\"why\":\"a test\"}");
+    listening(w);
+    child
+}
+
+pub fn listening(w: &World) {
+    wait_for("the standby to listen", || std::fs::read_to_string(w.state("mic.holder")).is_ok_and(|s| s.ends_with(" standby")));
+}
+
+/// `parley off` typed in a terminal, which the standby ends with.
+pub fn end_all(w: &World, standby: &mut Child) {
+    w.run(&["off"], "");
+    assert!(exited_within(standby, 5).is_some(), "the standby ends with a typed off for all: {}", w.log());
+}

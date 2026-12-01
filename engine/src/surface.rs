@@ -16,7 +16,6 @@
 use crate::cfg::{log, Cfg};
 use crate::hooks::Session;
 use crate::lane;
-use std::time::Duration;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 #[allow(dead_code)] // the kinds that are always said are in the table for the record
@@ -150,9 +149,8 @@ pub fn wanted(st: &Session, cfg: &Cfg, transcript: Option<&str>, e: &Event) -> b
         Verdict::Hold => (false, "by rule".to_string()),
         Verdict::Grey if !lane::wanted(cfg) => (false, "a grey case, and no model to ask".to_string()),
         Verdict::Grey => {
-            let budget = Duration::from_millis(cfg.num("lane_budget_ms", 200.0, 5000.0) as u64);
             lane::ensure(st, cfg); // warm for the next one, if it was not running yet
-            match lane::worth(st, transcript, e.detail, budget) {
+            match lane::worth(st, transcript, e.detail, lane::budget(cfg)) {
                 Some(say) => (say, "a grey case, judged by the model".to_string()),
                 None => (false, "a grey case, and no answer in time".to_string()),
             }

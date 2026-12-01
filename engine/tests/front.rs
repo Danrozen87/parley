@@ -17,10 +17,6 @@ const SHOP: &str = "5b1c0f2e-0000-4000-8000-00000000shop";
 const RECIPES: &str = "5b1c0f2e-0000-4000-8000-0000recipes";
 const APP: &str = "5b1c0f2e-0000-4000-8000-000000000app";
 
-fn now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64
-}
-
 /// A session's strip draws, for the next ten minutes.
 fn present(w: &World, sid: &str, cwd: &str, working: bool) {
     let here = json!({ "sid": sid, "cwd": cwd, "surface": "terminal", "fullscreen": false, "working": working, "focus": null, "at": now() + 600_000 });
@@ -99,6 +95,24 @@ fn switching_from_a_listener_moves_the_front_and_the_microphone_and_the_old_one_
     let mut child = work(&w, SID);
     assert_eq!(exited_within(&mut child, 5), Some(0));
     assert!(!std::fs::read_to_string(w.state("mic.holder")).unwrap_or_default().ends_with(SID), "the old one stays quiet");
+}
+
+#[test]
+fn a_click_on_a_row_of_the_strips_list_moves_the_voice_and_closes_every_list() {
+    let mock = Mock::start(vec![pcm(100)], vec![]);
+    let w = World::new(Some(&mock), "heartbeat = off", &[]);
+    two(&w);
+    for sid in [SID, SHOP] {
+        std::fs::write(w.state(&format!("{sid}.picker")), now().to_string()).unwrap();
+    }
+    assert_eq!(w.run(&["switch", SHOP, "front"], "").code, 0);
+    assert_eq!(front(&w), SHOP);
+    for sid in [SID, SHOP] {
+        assert_eq!(w.read(&format!("state/{sid}.picker")), "0", "every list closes once the voice has moved");
+    }
+    assert!(w.log().contains("the voice moved to another session (strip), with a floor of its own"), "{}", w.log());
+    // Shop's own floor says where the voice is.
+    wait_for("the receipt", || mock.spoken().iter().any(|s| s == "You're with shop now."));
 }
 
 #[test]
@@ -291,16 +305,6 @@ fn standby_world(mock: &Mock) -> World {
     std::fs::write(w.dir.join("model.bin"), "x").unwrap();
     std::fs::write(w.dir.join("config"), format!("{}\nwhisper_model = {}\n", w.read("config"), w.dir.join("model.bin").display())).unwrap();
     w
-}
-
-fn start_standby(w: &World) -> Child {
-    let child = w.spawn(&["standby"], "{\"why\":\"a test\"}");
-    listening(w);
-    child
-}
-
-fn listening(w: &World) {
-    wait_for("the standby to listen", || std::fs::read_to_string(w.state("mic.holder")).is_ok_and(|s| s.ends_with(" standby")));
 }
 
 /// One short utterance to the standby; `n` is how many lines should have been said after it.

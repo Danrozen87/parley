@@ -23,22 +23,10 @@ fn standby_world(mock: &Mock, config: &str, mic: &[u8]) -> World {
     w
 }
 
-fn hears(w: &World, words: &str) {
-    std::fs::write(w.dir.join("whisper.say"), format!("{words}\n")).unwrap();
-}
-
-/// One short utterance, fed to the standby by writing the microphone file anew.
-fn speak(w: &World, words: &str) {
-    hears(w, words);
-    feed_mic(w, &audio(&[Quiet(400), Talk(900), Quiet(1500)]));
-}
-
+/// The standby, started and not waited for (the shared one waits): a test here calls
+/// `listening` when it needs the standby to hold the microphone.
 fn start_standby(w: &World) -> Child {
     w.spawn(&["standby"], "{\"why\":\"a test\"}")
-}
-
-fn listening(w: &World) {
-    wait_for("the standby to listen", || std::fs::read_to_string(w.state("mic.holder")).is_ok_and(|s| s.ends_with(" standby")));
 }
 
 fn whisper_calls(w: &World) -> usize {
@@ -72,11 +60,6 @@ fn present(w: &World, sid: &str, cwd: &str, working: bool) {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
     let here = json!({ "sid": sid, "cwd": cwd, "surface": "terminal", "fullscreen": false, "working": working, "focus": null, "at": now });
     std::fs::write(w.state(&format!("{sid}.here")), here.to_string()).unwrap();
-}
-
-fn end_all(w: &World, standby: &mut Child) {
-    w.run(&["off"], "");
-    assert!(exited_within(standby, 5).is_some(), "the standby ends with a typed off for all: {}", w.log());
 }
 
 fn files(w: &World, prefix: &str) -> Vec<PathBuf> {

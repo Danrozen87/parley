@@ -9,7 +9,6 @@ mod common;
 use common::*;
 use serde_json::json;
 use std::path::PathBuf;
-use std::process::Child;
 use std::time::Duration;
 
 const REQUEST: &str = "check why the tests failed and tell me.";
@@ -67,42 +66,13 @@ when -p --restricted => exit 0
     );
 }
 
-fn hears(w: &World, words: &str) {
-    std::fs::write(w.dir.join("whisper.say"), format!("{words}\n")).unwrap();
-}
-
-/// One short utterance, fed to the standby by writing the microphone file anew.
-fn speak(w: &World, words: &str) {
-    hears(w, words);
-    feed_mic(w, &audio(&[Quiet(400), Talk(900), Quiet(1500)]));
-}
-
-fn start_standby(w: &World) -> Child {
-    let child = w.spawn(&["standby"], "{\"why\":\"a test\"}");
-    wait_for("the standby to listen", || std::fs::read_to_string(w.state("mic.holder")).is_ok_and(|s| s.ends_with(" standby")));
-    child
-}
-
 /// A moment for the standby to finish the recording it heard last, before the next one.
 fn listening_again() {
     std::thread::sleep(Duration::from_millis(600));
 }
 
-fn end_all(w: &World, standby: &mut Child) {
-    w.run(&["off"], "");
-    assert!(exited_within(standby, 5).is_some(), "the standby ends with a typed off for all: {}", w.log());
-}
-
 fn job_files(w: &World, suffix: &str) -> Vec<PathBuf> {
     std::fs::read_dir(w.state("")).unwrap().flatten().map(|e| e.path()).filter(|p| p.to_string_lossy().ends_with(suffix)).collect()
-}
-
-fn wait_long(what: &str, mut ready: impl FnMut() -> bool) {
-    let began = std::time::Instant::now();
-    while !ready() {
-        assert!(began.elapsed() < slow(Duration::from_secs(25)), "timed out waiting for {what}");
-        std::thread::sleep(Duration::from_millis(25));
-    }
 }
 
 #[test]

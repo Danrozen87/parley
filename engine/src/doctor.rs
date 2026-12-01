@@ -498,6 +498,106 @@ impl Report {
     }
 }
 
+/// The speaker, with a chime (and the working pulse) to hear on it.
+fn speaker(cfg: &Cfg, r: &mut Report, pulse: bool) -> Option<Speaker> {
+    match Speaker::open(cfg) {
+        Ok(mut s) => {
+            r.line(
+                Some(true),
+                "speaker",
+                &format!(
+                    "{} at {} Hz{}. You should hear a chime now{}.",
+                    s.name,
+                    s.rate,
+                    if s.headphones { ", headphones: you can talk over the voice" } else { "" },
+                    if pulse { ", then the quiet pulse that means Claude is still working" } else { "" }
+                ),
+            );
+            if !s.headphones && !audio::output_kind_known() && cfg.get("headphones") == "auto" && !s.name.starts_with("file ") {
+                r.line(None, "speaker", &format!("{}: {}", s.name, audio::UNKNOWN_OUTPUT));
+            }
+            s.chime(Chime::Ready);
+            if pulse {
+                s.push(&vec![0.0; s.rate as usize / 2]); // half a second apart, so they are heard as two things
+                s.chime(Chime::Pulse);
+            }
+            Some(s)
+        }
+        Err(e) => {
+            r.line(Some(false), "speaker", &e);
+            None
+        }
+    }
+}
+
+/// Each voice says a line on the speaker.
+fn speak_each(cfg: &Cfg, r: &mut Report, spk: &mut Option<Speaker>, has_key: bool) {
+    let mut voices = 0;
+    for engine in cfg.list("tts") {
+        match engines::speak_with(cfg, &engine, spk, "Parley sound check.", cfg.fixed_lang(), &mut crate::stopping) {
+            Ok(_) => {
+                voices += 1;
+                r.line(Some(true), "voice", &format!("{engine} spoke"));
+            }
+            Err(e) if engine == "elevenlabs" && !has_key => r.line(None, "voice", &format!("{engine} skipped: {e}")),
+            // No local voice installed (Linux without espeak-ng) while another voice works: a note.
+            Err(e) if engine == "say" && voices > 0 && crate::os::local_voice(cfg.get("say_cmd")).is_err() => {
+                r.line(None, "voice", &format!("{engine} (offline fallback) unavailable: {e}"))
+            }
+            Err(e) => r.line(Some(false), "voice", &format!("{engine}: {e}")),
+        }
+    }
+    if voices == 0 {
+        r.line(Some(false), "voice", "nothing could speak, so replies would be silent");
+    }
+}
+
+/// The microphone hears a sentence, and each recogniser transcribes it.
+fn hearing(cfg: &Cfg, r: &mut Report, has_key: bool) {
+    match Mic::open(cfg) {
+        Ok(mic) => {
+            r.line(Some(true), "microphone", &mic.plan.story());
+            if let Some(warning) = call_quality_warning(&mic.plan) {
+                r.warn("microphone", warning);
+            }
+            let wanted = cfg.get("input_device");
+            if !matches!(wanted, "" | "auto") && !matches!(mic.plan.why, Why::Configured | Why::File) {
+                r.warn("microphone", &format!("input_device = {wanted} matches no microphone, so the choice was automatic"));
+            }
+            out!("\n        Say a full sentence now, then pause.\n");
+            match capture(cfg, &mic, Duration::from_secs(12)) {
+                Ok(pcm) => {
+                    r.line(Some(true), "heard you", &format!("{} ms of speech", pcm.len() / 16));
+                    drop(mic);
+                    let mut recognisers = 0;
+                    for engine in cfg.list("stt") {
+                        let began = Instant::now();
+                        match engines::transcribe_with(cfg, &engine, &pcm) {
+                            Ok((text, lang)) => {
+                                recognisers += 1;
+                                r.line(
+                                    Some(true),
+                                    "recognise",
+                                    &format!("{engine}: \"{text}\" ({}, {} ms)", lang.unwrap_or("language unknown"), began.elapsed().as_millis()),
+                                );
+                            }
+                            Err(e) if engine == "elevenlabs" && !has_key => r.line(None, "recognise", &format!("{engine} skipped: {e}")),
+                            Err(e) if engine == "whisper" && has_key => r.line(None, "recognise", &format!("{engine} (offline fallback) unavailable: {e}")),
+                            Err(e) => r.line(Some(false), "recognise", &format!("{engine}: {e}")),
+                        }
+                    }
+                    if recognisers == 0 {
+                        r.line(Some(false), "recognise", "nothing could transcribe, so parley could not hear you");
+                    }
+                }
+                Err(e) => r.line(Some(false), "heard you", &e),
+            }
+        }
+        Err(e) if e.contains("permission") => r.line(Some(false), "microphone", &format!("{e}. {}", crate::os::mic_permission_hint())),
+        Err(e) => r.line(Some(false), "microphone", &e),
+    }
+}
+
 /// Walk the whole chain once, out loud: the system, speaker, each voice, microphone, each
 /// recogniser, Claude Code and its hooks. `--report [file]` writes the quiet part of it to a
 /// file for an issue instead, with no sound and no microphone (checkup.rs).
@@ -534,95 +634,11 @@ pub fn doctor(args: &[String]) -> i32 {
     }
     r.all(checkup::devices());
 
-    let mut spk = None;
-    match Speaker::open(&cfg) {
-        Ok(mut s) => {
-            r.line(
-                Some(true),
-                "speaker",
-                &format!(
-                    "{} at {} Hz{}. You should hear a chime now{}.",
-                    s.name,
-                    s.rate,
-                    if s.headphones { ", headphones: you can talk over the voice" } else { "" },
-                    if pulse { ", then the quiet pulse that means Claude is still working" } else { "" }
-                ),
-            );
-            if !s.headphones && !audio::output_kind_known() && cfg.get("headphones") == "auto" && !s.name.starts_with("file ") {
-                r.line(None, "speaker", &format!("{}: {}", s.name, audio::UNKNOWN_OUTPUT));
-            }
-            s.chime(Chime::Ready);
-            if pulse {
-                s.push(&vec![0.0; s.rate as usize / 2]); // half a second apart, so they are heard as two things
-                s.chime(Chime::Pulse);
-            }
-            spk = Some(s);
-        }
-        Err(e) => r.line(Some(false), "speaker", &e),
-    }
-
-    let mut voices = 0;
-    for engine in cfg.list("tts") {
-        match engines::speak_with(&cfg, &engine, &mut spk, "Parley sound check.", cfg.fixed_lang(), &mut crate::stopping) {
-            Ok(_) => {
-                voices += 1;
-                r.line(Some(true), "voice", &format!("{engine} spoke"));
-            }
-            Err(e) if engine == "elevenlabs" && !has_key => r.line(None, "voice", &format!("{engine} skipped: {e}")),
-            // No local voice installed (Linux without espeak-ng) while another voice works: a note.
-            Err(e) if engine == "say" && voices > 0 && crate::os::local_voice(cfg.get("say_cmd")).is_err() => {
-                r.line(None, "voice", &format!("{engine} (offline fallback) unavailable: {e}"))
-            }
-            Err(e) => r.line(Some(false), "voice", &format!("{engine}: {e}")),
-        }
-    }
-    if voices == 0 {
-        r.line(Some(false), "voice", "nothing could speak, so replies would be silent");
-    }
+    let mut spk = speaker(&cfg, &mut r, pulse);
+    speak_each(&cfg, &mut r, &mut spk, has_key);
     r.all(checkup::programs(&cfg));
 
-    match Mic::open(&cfg) {
-        Ok(mic) => {
-            r.line(Some(true), "microphone", &mic.plan.story());
-            if let Some(warning) = call_quality_warning(&mic.plan) {
-                r.warn("microphone", warning);
-            }
-            let wanted = cfg.get("input_device");
-            if !matches!(wanted, "" | "auto") && !matches!(mic.plan.why, Why::Configured | Why::File) {
-                r.warn("microphone", &format!("input_device = {wanted} matches no microphone, so the choice was automatic"));
-            }
-            out!("\n        Say a full sentence now, then pause.\n");
-            match capture(&cfg, &mic, Duration::from_secs(12)) {
-                Ok(pcm) => {
-                    r.line(Some(true), "heard you", &format!("{} ms of speech", pcm.len() / 16));
-                    drop(mic);
-                    let mut recognisers = 0;
-                    for engine in cfg.list("stt") {
-                        let began = Instant::now();
-                        match engines::transcribe_with(&cfg, &engine, &pcm) {
-                            Ok((text, lang)) => {
-                                recognisers += 1;
-                                r.line(
-                                    Some(true),
-                                    "recognise",
-                                    &format!("{engine}: \"{text}\" ({}, {} ms)", lang.unwrap_or("language unknown"), began.elapsed().as_millis()),
-                                );
-                            }
-                            Err(e) if engine == "elevenlabs" && !has_key => r.line(None, "recognise", &format!("{engine} skipped: {e}")),
-                            Err(e) if engine == "whisper" && has_key => r.line(None, "recognise", &format!("{engine} (offline fallback) unavailable: {e}")),
-                            Err(e) => r.line(Some(false), "recognise", &format!("{engine}: {e}")),
-                        }
-                    }
-                    if recognisers == 0 {
-                        r.line(Some(false), "recognise", "nothing could transcribe, so parley could not hear you");
-                    }
-                }
-                Err(e) => r.line(Some(false), "heard you", &e),
-            }
-        }
-        Err(e) if e.contains("permission") => r.line(Some(false), "microphone", &format!("{e}. {}", crate::os::mic_permission_hint())),
-        Err(e) => r.line(Some(false), "microphone", &e),
-    }
+    hearing(&cfg, &mut r, has_key);
 
     if let Some(local) = cfg.list("tts").iter().any(|e| e == "say").then(|| crate::os::local_voice(cfg.get("say_cmd")).ok()).flatten() {
         let all = engines::say_voices(&cfg);

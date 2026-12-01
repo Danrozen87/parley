@@ -38,6 +38,11 @@ pub fn fold(s: &str) -> String {
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// How many words `s` has once folded: punctuation alone is not a word.
+pub fn word_count(s: &str) -> usize {
+    fold(s).split_whitespace().count()
+}
+
 /// ISO 639-1/-3 or a locale ("swe", "sv-SE") to one of the five supported codes.
 pub fn lang2(code: &str) -> Option<&'static str> {
     let head = code.split(['-', '_']).next().unwrap_or("").to_lowercase();

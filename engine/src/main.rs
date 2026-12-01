@@ -64,7 +64,7 @@ const USAGE: &str = "\
 parley: hands-free voice for Claude Code
 
   In Claude Code      /parley            turn voice mode on for this session
-                      /parley off        turn it off (or just say \"voice off\")
+                      /parley off        turn it off (or say \"Claude, voice off\")
                       while it works     \"Claude, ...\" steers, \"Claude, when you're done ...\" queues,
                                          \"Claude, stop\" stops, \"by the way ...\" asks on the side
 

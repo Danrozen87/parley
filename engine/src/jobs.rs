@@ -499,7 +499,7 @@ pub fn request(cfg: &Cfg, said: &str, all: &[Member], wake: &[String], me: Optio
     }
     let rules = by_rules(said, wake, &projects);
     let read = if lane::wanted(cfg) {
-        let budget = Duration::from_millis(cfg.num("lane_budget_ms", 200.0, 5000.0).min(1200.0) as u64);
+        let budget = lane::budget(cfg).min(Duration::from_millis(1200));
         let names: Vec<String> = projects.iter().take(150).map(|p| p.name.clone()).collect();
         let open: Vec<String> = open.iter().map(|m| m.name.clone()).collect();
         crate::standby::lane_session(all, me).and_then(|st| lane::start(&st, &open, &names, &heard, lang, work, budget))

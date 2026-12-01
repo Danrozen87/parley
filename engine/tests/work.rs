@@ -41,10 +41,6 @@ fn guard(w: &World, tool: &str) -> Option<String> {
     Some(v["hookSpecificOutput"]["permissionDecisionReason"].as_str().unwrap().to_string())
 }
 
-fn flag(w: &World, kind: &str) -> bool {
-    w.state(&format!("{SID}.{kind}")).exists()
-}
-
 /// `n` utterances, far enough apart to be separate.
 fn utterances(n: usize) -> Vec<u8> {
     let mut segs = vec![Quiet(400)];

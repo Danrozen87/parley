@@ -9,20 +9,20 @@ is where to start, and `parley doctor --report` writes the file to attach to an 
 ## What has been checked, and what has not
 
 - **Compiles:** the engine, the launcher and every test, for `x86_64-pc-windows-msvc`.
-- **CI on windows-latest:** the run for 2.9.1 (1 December 2026) passed every unit test and
-  11 of the 13 test files. The four failures were in the tests, not in parley. Three tests
-  in `tests/jobs.rs` compared the folder a job ran in with the form Windows gives a
-  canonical path (`\\?\D:\...`), while the job itself reports `D:\...`. One pulse test in
-  `tests/e2e.rs` read one sound, written to the speaker file in two pieces, as two sounds.
-  Both are fixed in the tests (`World::plain`, and `bursts` in `tests/e2e.rs`). A Windows
-  run with these fixes has not been seen yet, and the parts of those three jobs tests after
-  the folder check have never run on Windows. An earlier run found two real bugs (a flag
-  file rewritten empty kept its old time, and one lock was taken on the data file it
-  guards); both are fixed.
-- **Installers:** in the same run, `install.ps1` installed parley on the runner, and
-  `parley doctor` and `parley doctor --report` ran: the Windows voice spoke, and the
-  `parley://` handler was registered. `uninstall.ps1` was only parsed by PowerShell 7. None
-  of them has been run on a PC.
+- **CI on windows-latest:** on every push to `main`, every pull request and once a week,
+  the Windows job builds everything and runs the unit tests and each test file on its own,
+  with a time limit each. It does not block a merge. Its summary table says which files
+  passed, and its artifact holds each file's output and parley's log from every failed
+  test: look there for the state of the current code. Windows runs have found two real
+  bugs (a flag file rewritten empty kept its old time, and one lock was taken on the data
+  file it guards), both fixed. They have also found failures in the tests themselves: a
+  job's folder compared with the form Windows gives a canonical path (`\\?\D:\...`), and
+  one sound written to the speaker file in two pieces read as two sounds. The tests now
+  allow for both (`World::plain`, and `bursts` in `tests/e2e.rs`).
+- **Installers:** the same job installs parley on the runner with `install.ps1`, then runs
+  `parley doctor` and `parley doctor --report`, with files standing in for the sound
+  devices; their output is in the artifact. `uninstall.ps1` was only parsed by PowerShell 7.
+  None of them has been run on a PC.
 - **Never observed:** how Claude Code on Windows starts parley's hooks and ends them, and
   whether a background hook's exit code wakes Claude (`asyncRewake`). Parley depends on both.
 - **Never tried with hardware:** microphones and speakers through WASAPI, the Windows voice
@@ -44,9 +44,13 @@ is where to start, and `parley doctor --report` writes the file to attach to an 
 
 ## Install
 
-In PowerShell, in the parley folder:
+In PowerShell, in the unzipped parley folder:
 
     powershell -ExecutionPolicy Bypass -File install.ps1
+
+The scripts in the zip are marked as downloaded, and PowerShell's default policy refuses such
+scripts: `-ExecutionPolicy Bypass` is for that. Or run `Get-ChildItem -Recurse | Unblock-File`
+in the folder once.
 
 This builds parley and installs it under `%LOCALAPPDATA%\parley`. It adds
 `%LOCALAPPDATA%\parley\bin` to your PATH and registers `parley://` links for your user (no
@@ -73,7 +77,7 @@ Parley is not signed. Here is what you may see, and the safe way through:
   look under Windows Security > Protection history. Restore that one file only if it is the
   one you built from this folder. Do not switch protection off.
 - **Windows Terminal** asks before it opens a link with a scheme it does not know, such as
-  the strip's `parley://`. Allow it when it asks. Or list the scheme in its settings (Open
+  the strip's `parley://` (a click there is ctrl+click). Allow it when it asks. Or list the scheme in its settings (Open
   JSON file, top level): `"safeUriSchemes": ["parley"]`. Parley does not change your
   terminal's settings. Every switch on the strip also works by voice.
 
@@ -90,6 +94,9 @@ Parley is not signed. Here is what you may see, and the safe way through:
 For the details of a first try, add `trace = on` to `%APPDATA%\parley\config` and restart
 Claude Code. `parley log` (the last 60 lines) then also says when each hook began and how it
 ended.
+
+**"Claude, open shop"** cannot open a terminal on a work job on Windows yet: parley says so.
+`claude attach <id>` (the id is in `claude agents`) opens it by hand.
 
 ## The ten likeliest problems
 

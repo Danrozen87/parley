@@ -25,14 +25,6 @@ fn typed(w: &World) {
     assert_eq!(w.hook(event("UserPromptSubmit", json!({ "prompt": "and now the next thing" }))).code, 0);
 }
 
-fn flag(w: &World, kind: &str) -> bool {
-    w.state(&format!("{SID}.{kind}")).exists()
-}
-
-fn quiet_world(mock: &Mock, config: &str, mic: &[u8]) -> World {
-    World::new(Some(mock), &format!("heartbeat = off\n{config}"), mic)
-}
-
 // ───────────────────────── lines read aloud as they are written ─────────────────────────
 
 #[test]

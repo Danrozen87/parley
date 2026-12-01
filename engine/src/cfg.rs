@@ -324,7 +324,6 @@ pub fn state_dir() -> PathBuf {
     .clone()
 }
 
-/// Hooks run unseen, so everything worth knowing goes to one small rotating file.
 /// The level of the sound going in (`i`, the microphone) or out (`o`, the voice), for the
 /// control strip to draw: a number from 0 to 8 and the time, at most twelve times a second,
 /// in one small file. Nothing of the sound itself.
@@ -343,6 +342,7 @@ pub fn meter(way: char, db: f32) {
     let _ = fs::write(state_dir().join("level"), format!("{way} {level} {now}"));
 }
 
+/// Hooks run unseen, so everything worth knowing goes to one small rotating file.
 pub fn log(msg: &str) {
     let path = state_dir().join("log");
     if fs::metadata(&path).map(|m| m.len() > 512 * 1024).unwrap_or(false) {

@@ -14,10 +14,6 @@ fn event(name: &str, extra: Value) -> Value {
     e
 }
 
-fn quiet_world(mock: &Mock, config: &str, mic: &[u8]) -> World {
-    World::new(Some(mock), &format!("heartbeat = off\n{config}"), mic)
-}
-
 /// Claude Code shows a whole message; what the hook printed (its `displayContent`, if any).
 fn shown(w: &World, id: &str, text: &str) -> Option<String> {
     let out = w.hook(event("MessageDisplay", json!({ "message_id": id, "index": 0, "final": true, "delta": text })));

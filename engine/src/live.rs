@@ -343,6 +343,13 @@ pub struct Job<'a> {
     pub receipt: Option<Msg>,
 }
 
+impl<'a> Job<'a> {
+    /// Words that need no acknowledgement and no receipt: the pulse only.
+    pub fn pulse(st: &'a Session, lang: Option<&'a str>, transcript: Option<&'a str>) -> Job<'a> {
+        Job { st, lang, said: "", prev: None, transcript, receipt: None }
+    }
+}
+
 /// Start a parley process that outlives this one and return at once. It gets a session of
 /// its own, so it survives the hook and whatever ends the hook, and no pipe of the hook's:
 /// Claude Code must see the hook's output end when the hook does. Its brief goes in on

@@ -51,7 +51,7 @@ use crate::fleet::{self, Door, Member, State, ARTICLES, KIND, OTHER};
 use crate::hooks::Session;
 use crate::record::now_ms;
 use crate::route::{self, addressed, distance, trimmed};
-use crate::text::fold;
+use crate::text::{fold, word_count};
 use serde_json::{json, Value};
 use std::fs;
 use std::io::Write;
@@ -772,7 +772,7 @@ pub fn by_lane(cfg: &Cfg, said: &str, wake: &[String], all: &[Member], me: Optio
     let st = crate::standby::lane_session(all, me)?;
     let names: Vec<String> = live.iter().map(|i| all[*i].name.clone()).collect();
     let current = me.and_then(|s| all.iter().find(|m| m.sid == s.sid)).map(|m| m.name.clone());
-    let budget = Duration::from_millis(cfg.num("lane_budget_ms", 200.0, 5000.0).min(1200.0) as u64);
+    let budget = crate::lane::budget(cfg).min(Duration::from_millis(1200));
     let found = crate::lane::target(&st, &names, current.as_deref(), said, budget)?;
     let index = |name: &str| live.iter().copied().find(|i| fold(&all[*i].name) == fold(name) && !crate::jobs::folder_here(name, all, me, true));
     let plan = match found {
@@ -969,23 +969,15 @@ fn asking() -> bool {
     asked_now().is_some_and(|a| now_ms().saturating_sub(a["at"].as_u64().unwrap_or(0)) < ANSWER_FOR.as_millis() as u64)
 }
 
-/// May the listener of `caller` take this question's answer: one it asked, or one the
-/// standby asked? The standby (`None`) takes only its own: a question a session's listener
-/// asked is that listener's, and lapses with it (new_project.rs keeps the same rule).
-fn takes(asked: &Value, caller: Option<&str>) -> bool {
-    let owner = asked["sid"].as_str().unwrap_or("");
-    owner.is_empty() || caller == Some(owner)
-}
-
 /// Is "Which one?" open for this session's listener to answer?
 pub fn asked_here(sid: &str) -> bool {
-    asking() && asked_now().is_some_and(|a| takes(&a, Some(sid)))
+    asking() && asked_now().is_some_and(|a| crate::new_project::takes(&a, Some(sid)))
 }
 
 /// Is "Which one?" open for the standby to answer? It then lets an utterance without the
 /// name through, as that answer and nothing else.
 pub fn standby_asking() -> bool {
-    asking() && asked_now().is_some_and(|a| takes(&a, None))
+    asking() && asked_now().is_some_and(|a| crate::new_project::takes(&a, None))
 }
 
 /// Words that were to be handed on and were not: kept, held back, in the record of the
@@ -1035,7 +1027,7 @@ fn chosen(answer: &str, wake: &[String], all: &[Member], choices: &[usize], curr
 /// (they then go where they would have gone).
 pub fn answer(cfg: &Cfg, heard: &str, wake: &[String], lang: Option<&str>, me: Option<&Session>) -> Option<Done> {
     let asked = asked_now()?;
-    if !takes(&asked, me.map(|st| st.sid.as_str())) {
+    if !crate::new_project::takes(&asked, me.map(|st| st.sid.as_str())) {
         return None;
     }
     let _ = fs::remove_file(ask_path());
@@ -1057,7 +1049,7 @@ pub fn answer(cfg: &Cfg, heard: &str, wake: &[String], lang: Option<&str>, me: O
     let current = me.map(|s| s.sid.clone()).or_else(|| fleet::front(&all).map(|i| all[i].sid.clone()));
     let tries = asked["tries"].as_u64().unwrap_or(0);
     let tell = asked["tell"].as_str().map(str::to_string);
-    let n = fold(&words).split(' ').filter(|w| !w.is_empty()).count();
+    let n = word_count(&words);
     let mut pick = chosen(&words, wake, &all, &choices, current.as_deref());
     if pick.is_none() && n > ANSWER_WORDS {
         log("\"which session?\" got something else said: it goes on as it was");

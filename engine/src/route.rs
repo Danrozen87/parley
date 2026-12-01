@@ -18,7 +18,7 @@
 //! Everything here is a function of the transcript alone: no network, no clock, no state.
 //! All phrase lists are in folded form (`text::fold`): lowercase, no accents, no punctuation.
 
-use crate::text::{self, fold};
+use crate::text::{self, fold, word_count};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Route {
@@ -433,7 +433,7 @@ pub fn after_words(text: &str, n: usize) -> String {
             let at = word.as_ptr() as usize - text.as_ptr() as usize;
             return text[at..].trim_start_matches([',', '.', ':', ';', '!', '?', '-', '–', '—', ' ']).trim().to_string();
         }
-        seen += fold(word).split(' ').filter(|w| !w.is_empty()).count();
+        seen += word_count(word);
     }
     String::new()
 }
@@ -555,7 +555,7 @@ pub fn route(text: &str, wake: &[String], armed: bool, bare_cues: bool) -> Route
     if let Some(n) = aside_cue(&folded).filter(|_| is_addressed || bare_cues) {
         let after = after_words(&rest, n);
         // The cue alone asks nothing yet: people pause after "by the way".
-        let words = fold(&after).split(' ').filter(|w| !w.is_empty()).count();
+        let words = word_count(&after);
         if words == 0 {
             return done(Route::ArmAside, false);
         }
@@ -591,7 +591,7 @@ pub fn route(text: &str, wake: &[String], armed: bool, bare_cues: bool) -> Route
 /// or an instruction by name that is not a question is sorted as usual.
 pub fn route_primed(text: &str, wake: &[String], armed: bool, bare_cues: bool) -> Routed {
     let mut routed = route(text, wake, armed, bare_cues);
-    let words = fold(&routed.rest).split(' ').filter(|w| !w.is_empty()).count();
+    let words = word_count(&routed.rest);
     let take = match routed.route {
         Route::Ignore => words >= 2,
         Route::Steer(_) => asks(&routed.rest),
@@ -1729,7 +1729,7 @@ pub fn wakes(text: &str, wake: &[String]) -> bool {
     }
     // The name, and a sound check or at most three words after it.
     let named = addressed(text, wake).or_else(|| hello_name(text, wake).then(String::new));
-    named.is_some_and(|rest| local(&rest) == Some(Local::Ping) || fold(&rest).split(' ').filter(|w| !w.is_empty()).count() <= 3)
+    named.is_some_and(|rest| local(&rest) == Some(Local::Ping) || word_count(&rest) <= 3)
 }
 
 /// The reply style asked for in so many words, as a whole utterance: no name needed.

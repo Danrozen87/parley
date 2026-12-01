@@ -224,8 +224,7 @@ pub fn permission(st: &Session, cfg: &Cfg, v: &Value) -> i32 {
         // reads them against what was asked. Never for a command that needs the full phrase.
         if let (Answer::Words(words), false, true) = (&answer, danger, crate::lane::wanted(cfg)) {
             let asked = if plan { "Carry out the plan that was just presented.".to_string() } else { what(tool, input) };
-            let budget = Duration::from_millis(cfg.num("lane_budget_ms", 200.0, 5000.0) as u64);
-            if let Some(yes) = crate::lane::consent(st, &asked, words, budget) {
+            if let Some(yes) = crate::lane::consent(st, &asked, words, crate::lane::budget(cfg)) {
                 log(&format!("the answer was not in the rules; the model read it as a {}", if yes { "yes" } else { "no" }));
                 answer = if yes { Answer::Yes } else { Answer::No };
             }

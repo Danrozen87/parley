@@ -82,10 +82,6 @@ fn asking(w: &World, event: &str) -> Child {
     w.spawn(&["hook", "ask"], event)
 }
 
-fn flag(w: &World, kind: &str) -> bool {
-    w.state(&format!("{SID}.{kind}")).exists()
-}
-
 fn silence(ms: usize) -> Vec<u8> {
     audio(&[Quiet(ms)])
 }

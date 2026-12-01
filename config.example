@@ -32,32 +32,35 @@
 
 # ── Conversation ──────────────────────────────────────────────────────────────────────
 # lang           = auto                    # auto follows what you speak; or en, sv, de, fr, es
-# end_silence_ms = 900                     # how long a pause ends your turn when the words do not say
+# end_silence_ms = 900                     # how long a pause ends your turn when the words do not say;
+#                                          # 300 to 5000
 # end_extra_ms   = 800                     # extra silence before any pause ends your turn, so a breath between
 #                                          # words does not cut you off; it costs that much response time.
 #                                          # 0 = the fastest, 1000 = more room; up to 3000
 # reply_window_s = 300                     # after a reply, plain speech counts as your answer for this
 #                                          # long, counted from the reply or from the last thing you said
 #                                          # to Claude; after the falling chime, start with "Claude" (with
-#                                          # wake = smart, a sentence without it gets a second look)
+#                                          # wake = smart, a sentence without it gets a second look).
+#                                          # 0 = the floor never closes
 # wake           = smart                   # when "Claude, ..." is required. smart = as work, but while Claude is
 #                                          # busy a sentence without the name gets a second look from a small
 #                                          # model on your subscription, and reaches Claude if it was plainly said
 #                                          # to it about the work; work = always while Claude is busy, and after
-#                                          # the reply window; always; never
+#                                          # the reply window; always = before everything; never = not needed
 # lane_budget_ms = 1500                    # how long that second look may take before listening goes on; a
 #                                          # later answer within four seconds still counts, and no answer at all
-#                                          # means the sentence is held back
+#                                          # means the sentence is held back. 200 to 5000
 # wake_words     = claude,cloud,clawed,claud,klaud,klod,clode   # spellings recognisers produce
 # interrupt      = on                      # listen while Claude works (see "While Claude works" below)
 # barge_in       = auto                    # talk over the voice to stop it: auto = with headphones; on; off
 # narrate        = on                      # read Claude's one-line plan before it starts working
-# speak_chars    = 400                     # how much to read when a reply has no spoken line
+# speak_chars    = 400                     # how much to read when a reply has no spoken line; 80 to 2000
 # replies        = standard                # how a new session starts: standard, or compact = every reply one
 #                                          # spoken sentence, for a quick back and forth. Switch one session by
 #                                          # voice: "Claude, short answers", "Claude, normal answers"
 # chimes         = on
-# idle_minutes   = 30                      # stop listening after this long with nothing said; 0 = never
+# idle_minutes   = 30                      # stop listening after this long with nothing said; 0 = never;
+#                                          # up to 700
 
 # ── Standby: one ear for every session ────────────────────────────────────────────────
 # When no session is listening, one small process keeps the microphone for all of them and
@@ -66,21 +69,24 @@
 # and dropped unless it is the name. Without them, short utterances go to ElevenLabs, and
 # only for standby_cloud_minutes after you last used parley. See the README, "Privacy".
 # standby               = on               # off = no standby: a session sleeps until you type
-# standby_hours         = 8                # it ends this long after you last used parley
+# standby_hours         = 8                # it ends this long after you last used parley; up to 72
 # standby_cloud_minutes = 120              # without a local recogniser, it ends this long after
-#                                          # you last used parley
+#                                          # you last used parley; up to 1440
 
 # ── Questions for a project nobody has open ───────────────────────────────────────────
 # "Claude, in the shop repo, check why the tests failed and tell me": parley starts a
 # headless `claude` in that folder, on your subscription, that can only read and search
 # its files (no commands, no edits, nothing committed or pushed), and says the answer when
-# it is done. Only folders Claude Code already knows and trusts; one question at a time.
+# it is done. Only folders Claude Code already knows and trusts, or one parley made; one
+# question at a time.
 # Only a sentence that says "project" or "repo" (or projektet, repot, Projekt, projet,
 # proyecto) is read this way; "in the docs, ..." stays with the session that heard it.
-# A request to change something there is answered with "I can only look there for now".
+# A request to change something there gets "In Shop I can only look and report for now,
+# not change anything.", unless work_jobs is on (below).
 # jobs        = on                         # off = a project's name is just words for the session
 # job_model   = ""                         # empty = Claude Code's own default; e.g. sonnet, haiku
-# job_minutes = 10                         # a question with no answer by then is given up on
+# job_minutes = 10                         # a question with no answer by then is given up on;
+#                                          # up to 120
 #
 # ── Work for a project nobody has open ────────────────────────────────────────────────
 # "Claude, in the shop project, add a dark mode", or "Claude, start a new project called
@@ -104,27 +110,30 @@
 # terminal     = auto                      # auto (the one parley runs in), terminal or iterm
 
 # ── While Claude works ────────────────────────────────────────────────────────────────
-# The acknowledgement and the step lines (ack, narrate_tools) are written by a small fast
-# model and need an Anthropic key. Without one those two are off; the check-ins still come.
-# `parley setup` stores the key.
+# The acknowledgement (ack) is written by a small fast model and needs an Anthropic key;
+# without one it is off. The step lines (narrate_tools) are Claude's own words when they
+# say what is under way; otherwise the fast model writes them with a key, and without one
+# the small model on your subscription does, with wake set to smart. `parley setup` stores
+# the key.
 # anthropic_key     = sk-ant-...           # or keep it out of this file:
 # anthropic_key_cmd = security find-generic-password -s parley -a anthropic -w
 # anthropic_base    = https://api.anthropic.com
 # fast_model        = claude-haiku-5-5     # writes the lines; a Haiku-class model, it has about a second
 # ack               = on                   # say back what was understood, the moment you stop talking
-# ack_budget_ms     = 1500                 # if the words for that are not ready by then, say nothing
+# ack_budget_ms     = 1500                 # if the words for that are not ready by then, say nothing;
+#                                          # 200 to 10000
 # narrate_tools     = on                   # when Claude wrote no plan, say what its tool call is doing
-# narrate_gap_s     = 10                   # at most one such line in this many seconds
+# narrate_gap_s     = 10                   # at most one such line in this many seconds; up to 3600
 # detail            = normal               # how much parley says by itself while Claude works. low = only what
 #                                         #   needs you (decisions, blockers, results, Claude's own lines);
 #                                         #   normal = also a check-in after a long silence, and a step when the
 #                                         #   small model finds it worth hearing; high = every step
 # heartbeat         = on                   # check-ins while Claude works in silence
 # heartbeat_after_s = 20                   # how long the silence lasts before the first one
-# heartbeat_every_s = 25                   # and between one and the next
+# heartbeat_every_s = 25                   # and between one and the next; both 0.2 to 3600
 # heartbeat_say_every = 3                  # the first of a turn and every 3rd after it is said in
 #                                          # words; the others are the `waiting` sound below, if
-#                                          # any. 0 = never in words
+#                                          # any. 0 = never in words; up to 100
 # checkin           = live                 # what those words are. live = a sentence the fast lane's small model
 #                                          # writes for the moment, from what Claude asked for, its last steps and
 #                                          # how long it has been, in your language ("The tests are still running,
@@ -138,25 +147,28 @@
 # Claude Code's own prompts, answered by voice. The dialog stays on screen and a key still works.
 # approve_by_voice  = on                   # read permission prompts, plans and pickers aloud and take your answer:
 #                                          # "yes", "no", "yes, always", "the second one", or what to do instead
-# ask_wait_s        = 45                   # no answer by then: the prompt is left on screen for the keyboard
+# ask_wait_s        = 45                   # no answer by then: the prompt is left on screen for the keyboard;
+#                                          # 2 to 280
 # follow_up_s       = 8                    # after Claude says a line while working, an answer within this many
-#                                          # seconds needs no "Claude" in front; 0 = always needs it
+#                                          # seconds needs no "Claude" in front; 0 = always needs it; up to 120
 # plan_accept       = previous             # after a spoken yes to a plan: previous = the mode you were in before;
-#                                          # acceptEdits = edits need no further approval
+#                                          # acceptEdits = edits need no further approval; auto and default
+#                                          # set those modes
 
-# What you say while Claude works is sorted by plain rules on your Mac: "Claude, ..." steers,
+# What you say while Claude works is sorted by plain rules on your computer: "Claude, ..." steers,
 # "Claude, when you're done ..." queues, "Claude, stop" stops, "by the way ..." asks on the side.
 # tick              = on                   # a soft tick the instant you start talking, so you know you were heard
 # receipts          = on                   # say where your words went: "Queued for after this."
-# undo_s            = 5                    # after a receipt, "now" or "cancel" still moves or drops it for this long
+# undo_s            = 5                    # after a receipt, "now" or "cancel" still moves or drops it for this
+#                                          # long; up to 60
 # aside             = auto                 # who answers "by the way ...": auto = the API with an Anthropic key,
 #                                          # otherwise a headless `claude` on your subscription; api; claude; off
 # aside_model       = haiku                # the model that headless `claude` uses
-# aside_budget_ms   = 8000                 # no answer by then: say so instead
+# aside_budget_ms   = 8000                 # no answer by then: say so instead; 500 to 60000
 # claude_cmd        = claude               # the Claude Code command; a full path also works
 # route_model       = on                   # with an Anthropic key: ask the fast model about a sentence the rules
 #                                          # cannot place (a question, or a "later" mid-sentence)
-# route_budget_ms   = 900                  # no opinion by then: the rule's answer stands
+# route_budget_ms   = 900                  # no opinion by then: the rule's answer stands; 100 to 5000
 
 # ── The record, and the recap ─────────────────────────────────────────────────────────
 # While voice mode is on, each session is kept in parley's state directory (mode 0600), in full:
@@ -166,10 +178,13 @@
 # `parley record export` prints. Wipe it by voice ("forget what you heard") or with `parley record wipe`.
 # record          = on                     # off = keep nothing; a sentence held back is then kept for two
 #                                          # minutes only, so that it can still be sent
-# record_days     = 7                      # a record is deleted this many days after it was last written
+# record_days     = 7                      # a record is deleted this many days after it was last written;
+#                                          # 1 to 365
 # recap_model     = claude-sonnet-5-5      # the model a recap is written by, on your subscription
-# recap_budget_ms = 45000                  # the wait for one answer, plus a second per 2,000 characters read
-# recap_input_chars = 400000               # the most sent at once; a longer session is read stretch by stretch
+# recap_budget_ms = 45000                  # the wait for one answer, plus a second per 2,000 characters read;
+#                                          # 5000 to 600000
+# recap_input_chars = 400000               # the most sent at once; a longer session is read stretch by stretch;
+#                                          # at least 2000
 
 # ── Follow in VS Code ─────────────────────────────────────────────────────────────────
 # Open each file Claude edits in VS Code, without taking the screen from you. Remembered

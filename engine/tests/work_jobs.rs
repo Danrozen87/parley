@@ -12,7 +12,6 @@ mod common;
 use common::*;
 use serde_json::json;
 use std::path::{Path, PathBuf};
-use std::process::Child;
 use std::time::Duration;
 
 const SHORT: &str = "1a2b3c4d";
@@ -71,14 +70,6 @@ fn job(w: &World) -> serde_json::Value {
     job_files(w).first().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
 }
 
-fn wait_long(what: &str, mut ready: impl FnMut() -> bool) {
-    let began = std::time::Instant::now();
-    while !ready() {
-        assert!(began.elapsed() < slow(Duration::from_secs(25)), "timed out waiting for {what}");
-        std::thread::sleep(Duration::from_millis(25));
-    }
-}
-
 /// A session's own listener hears one sentence after Claude's reply: the world, ready.
 fn listener_world(mock: &Mock, config: &str) -> World {
     let w = World::new(Some(mock), &format!("heartbeat = off\njobs = on\n{config}"), &one_utterance());
@@ -102,20 +93,7 @@ fn work_job(w: &World, id: &str, name: &str, cwd: &Path, short: &str, state: &st
     std::fs::write(w.state(&format!("{id}.job")), record.to_string()).unwrap();
 }
 
-fn now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64
-}
-
 // ───────────────────────── through the standby ─────────────────────────
-
-fn hears(w: &World, words: &str) {
-    std::fs::write(w.dir.join("whisper.say"), format!("{words}\n")).unwrap();
-}
-
-fn speak(w: &World, words: &str) {
-    hears(w, words);
-    feed_mic(w, &audio(&[Quiet(400), Talk(900), Quiet(1500)]));
-}
 
 fn standby_world(mock: &Mock, config: &str) -> World {
     let w = World::new(Some(mock), &format!("standby = on\njobs = on\n{config}"), &[]);
@@ -126,12 +104,6 @@ fn standby_world(mock: &Mock, config: &str) -> World {
     let until = now() + 600_000;
     std::fs::write(w.state(&format!("{SID}.offvoice")), format!("{until}\n/work/parley")).unwrap();
     w
-}
-
-fn start_standby(w: &World) -> Child {
-    let child = w.spawn(&["standby"], "{\"why\":\"a test\"}");
-    wait_for("the standby to listen", || std::fs::read_to_string(w.state("mic.holder")).is_ok_and(|s| s.ends_with(" standby")));
-    child
 }
 
 #[test]

@@ -41,7 +41,7 @@ use crate::jobs::{self, keep, Plan, Project};
 use crate::record::now_ms;
 use crate::route::{self, addressed, after_words, distance, Reply};
 use crate::standby::capital;
-use crate::text::{self, fold};
+use crate::text::{self, fold, word_count};
 use crate::work::{self, Fresh};
 use serde_json::{json, Value};
 use std::fs;
@@ -221,8 +221,9 @@ fn held_at_most() -> u64 {
 }
 
 /// May the listener of `caller` take this question's answer: one it asked, or one the
-/// standby asked? The standby (`None`) takes only its own.
-fn takes(asked: &Value, caller: Option<&str>) -> bool {
+/// standby asked? The standby (`None`) takes only its own: a question a session's listener
+/// asked is that listener's, and lapses with it. "Which one?" keeps the same rule (front.rs).
+pub fn takes(asked: &Value, caller: Option<&str>) -> bool {
     let owner = asked["sid"].as_str().unwrap_or("");
     owner.is_empty() || caller == Some(owner)
 }
@@ -287,7 +288,7 @@ pub fn pending(said: &str, wake: &[String], caller: Option<&str>) -> Option<Plan
         return None;
     }
     let words = addressed(said, wake).unwrap_or_else(|| said.to_string());
-    let n = fold(&words).split(' ').filter(|w| !w.is_empty()).count();
+    let n = word_count(&words);
     if doubt {
         // A no: the sentence held goes on as it was, and the no with it is spent.
         if n == 0 || refused(&words) {

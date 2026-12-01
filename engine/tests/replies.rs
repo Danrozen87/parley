@@ -16,10 +16,6 @@ fn event(name: &str, extra: Value) -> Value {
     e
 }
 
-fn quiet_world(mock: &Mock, config: &str, mic: &[u8]) -> World {
-    World::new(Some(mock), &format!("heartbeat = off\n{config}"), mic)
-}
-
 /// The note a typed prompt gets.
 fn typed(w: &World, text: &str) -> String {
     let out = w.hook(event("UserPromptSubmit", json!({ "prompt": text })));

@@ -16,7 +16,11 @@ quick=0
 [ "${1:-}" = "--quick" ] && quick=1
 
 out=$(mktemp)
-trap 'rm -f "$out"' EXIT
+# Whatever runs here keeps its state in a scratch folder, never in the user's own
+# (~/.local/state/parley): the end-to-end tests make their own, and the rest use this one.
+PARLEY_STATE=$(mktemp -d)
+export PARLEY_STATE
+trap 'rm -rf "$out" "$PARLEY_STATE"' EXIT
 summary=""
 failed=0
 
@@ -121,9 +125,19 @@ else
 fi
 if [ $quick = 1 ]; then
   skip "clippy" "--quick"
+  skip "clippy for Windows" "--quick"
   skip "tests" "--quick"
 else
   run "clippy" in_engine cargo clippy --release --all-targets --locked -- -D warnings
+  # The Windows side of the code, checked from macOS or Linux: `rustup target add
+  # x86_64-pc-windows-msvc` once. Nothing is linked, so no Windows tools are needed.
+  if [ "${OS:-}" = Windows_NT ]; then
+    skip "clippy for Windows" "clippy above is the Windows one here"
+  elif rustup target list --installed 2>/dev/null | grep -qx x86_64-pc-windows-msvc; then
+    run "clippy for Windows" in_engine cargo clippy --release --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings
+  else
+    skip "clippy for Windows" "the x86_64-pc-windows-msvc target is not installed"
+  fi
   run "tests" in_engine cargo test --release --locked
 fi
 

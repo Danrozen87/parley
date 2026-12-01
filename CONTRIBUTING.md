@@ -30,11 +30,13 @@ is not one of the checks; `claude plugin validate` reads the hooks module, and
 
     git clone https://github.com/Danrozen87/parley.git
     cd parley
-    scripts/check.sh            # every check, about four minutes; most of it is the tests
+    scripts/check.sh            # every check: about seven minutes from a fresh clone, mostly the build and the tests
     scripts/check.sh --quick    # all but clippy and the tests, in seconds
 
 On Windows, run `sh scripts/check.sh` in Git Bash. A check whose tool is missing is skipped,
-and the summary at the end names it. To run the full check before every push:
+and the summary at the end names it. The script exits 0 only when every check that ran
+passed. It sets `PARLEY_STATE` to a scratch folder for everything it runs, so it never
+touches your own state (`~/.local/state/parley`). To run the full check before every push:
 
     git config core.hooksPath scripts/hooks
 
@@ -49,6 +51,7 @@ and the summary at the end names it. To run the full check before every push:
 | plugins | `claude plugin validate` for both plugins and the marketplace, and `claude plugin test plugin` | no |
 | cargo deny | Security advisories, licences and sources of every crate (`engine/deny.toml`) | dependencies |
 | clippy | `cargo clippy --release --all-targets --locked -- -D warnings` | lint |
+| clippy for Windows | The same for `--target x86_64-pc-windows-msvc`, from macOS or Linux, when that target is installed (`rustup target add x86_64-pc-windows-msvc`) | no; the windows job builds it |
 | tests | `cargo test --release --locked` | macOS and Linux; Windows runs them without blocking |
 
 CI also scans all history for secrets with gitleaks (`.gitleaks.toml` lists the made-up
@@ -73,10 +76,12 @@ end-to-end tests in `engine/tests` that run the real `parley` binary as Claude C
   is involved, so the same tests run on Windows.
 - On a slow or busy machine, `PARLEY_TEST_SLOW=2` stretches the latency ceilings in the
   tests by that factor; the floors, the order and the content are never stretched. CI
-  sets it.
+  sets it. A test that fails on a latency ceiling while the machine is busy is run again
+  on its own (`cargo test --release --test e2e <name>`) before anything is concluded; if
+  it fails alone, it is a real failure.
 - Three unit tests ask the real small model through your own `claude`. They are the only
-  tests that do, and they run only when asked:
-  `cargo test --release -- --ignored real_model`.
+  tests that do, and they run only when asked, with a scratch state folder:
+  `PARLEY_STATE=$(mktemp -d) cargo test --release -- --ignored real_model`.
 
 ## Rules
 
@@ -127,7 +132,8 @@ see [SECURITY.md](SECURITY.md).
 - [ ] The change has a test. A new phrase is in all five languages.
 - [ ] The tests reach no real device, key, `claude` or state folder, and no fixture or
       log line holds anything personal.
-- [ ] README.md, INSTALL.md, `config.example` and `docs/` say what changed for the user.
+- [ ] The manual (`docs/index.html`), README.md, `config.example` and, for installing,
+      INSTALL.md say what changed for the user.
 - [ ] The pull request says which platforms it was run on.
 - [ ] The version is unchanged.
 

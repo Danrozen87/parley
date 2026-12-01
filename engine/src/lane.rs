@@ -201,6 +201,11 @@ pub fn wanted(cfg: &Cfg) -> bool {
     cfg.get("wake") == "smart" && engines::which(cfg.get("claude_cmd")).is_some()
 }
 
+/// How long a second look may take (`lane_budget_ms`). Some callers wait less.
+pub fn budget(cfg: &Cfg) -> Duration {
+    Duration::from_millis(cfg.num("lane_budget_ms", 200.0, 5000.0) as u64)
+}
+
 fn address(st: &Session) -> Option<(u16, String)> {
     let note = fs::read_to_string(st.path("lane")).ok()?;
     let (port, token) = note.trim().split_once(' ')?;
@@ -343,7 +348,7 @@ fn yes_or_no(word: &str, yes: &str, no: &str) -> Option<bool> {
 /// final. Without one the question is left open (`Second::Pending`): a late "steer" is still
 /// acted on, and nothing is delivered on doubt.
 pub fn judge(st: &Session, transcript: Option<&str>, heard: &str, budget: Duration) -> Second {
-    if text::fold(heard).split(' ').filter(|w| !w.is_empty()).count() < MIN_WORDS {
+    if text::word_count(heard) < MIN_WORDS {
         return Second::Ignore("not addressed");
     }
     let began = Instant::now();
@@ -493,7 +498,7 @@ pub fn sign_of_life(st: &Session, session: &str, lang: Option<&str>, budget: Dur
 /// reads it as said to Claude, Some(false) when plainly not, None when unsure or late. Only
 /// a yes delivers it.
 pub fn closed_floor(st: &Session, transcript: Option<&str>, heard: &str, since_reply: Duration, budget: Duration) -> Option<bool> {
-    if text::fold(heard).split(' ').filter(|w| !w.is_empty()).count() < 2 {
+    if text::word_count(heard) < 2 {
         return Some(false);
     }
     let began = Instant::now();
@@ -571,7 +576,7 @@ pub fn pick(cfg: &Cfg, me: Option<&Session>, question: &str, options: &[String],
         return None;
     }
     let st = crate::standby::lane_session(&crate::fleet::members(), me)?;
-    let budget = Duration::from_millis(cfg.num("lane_budget_ms", 200.0, 5000.0).min(1500.0) as u64);
+    let budget = budget(cfg).min(Duration::from_millis(1500));
     let began = Instant::now();
     let asked = format!("<question>\n{question}\n</question>\n<options>\n{}\n</options>\n<choose>\n{answer}\n</choose>", options.join("\n"));
     let line = ask_line(&st, "choose", &asked, budget)?;

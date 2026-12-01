@@ -16,10 +16,6 @@ fn event(name: &str, extra: Value) -> String {
     e.to_string()
 }
 
-fn quiet_world(mock: &Mock, config: &str, mic: &[u8]) -> World {
-    World::new(Some(mock), &format!("heartbeat = off\n{config}"), mic)
-}
-
 /// Claude is working: the PostToolUse listener, waited for.
 fn work(w: &World) -> Out {
     w.run(&["hook"], &event("PostToolUse", json!({ "tool_name": "Bash" })))

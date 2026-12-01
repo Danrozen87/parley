@@ -7,18 +7,18 @@ container, which has no sound card. If you try it, `parley doctor` is where to s
 
 ## What has been checked, and what has not
 
-- **The test suite:** every test passes in a Debian container (`rust:latest`, arm64, no
-  sound device), and on GitHub's `ubuntu-latest` in CI. Files stand in for the microphone
-  and the speaker there, and small stand-in programs for `claude`, `espeak-ng` and
-  `secret-tool`.
+- **The test suite:** CI runs it on GitHub's `ubuntu-latest`, where a failure blocks, and
+  it was once run by hand in a Debian container (`rust:latest`, arm64, no sound device),
+  where it passed. Files stand in for the microphone and the speaker there, and small
+  stand-in programs for `claude`, `espeak-ng` and `secret-tool`.
 - **The installer:** `.github/linux-install-check.sh` runs `install.sh` in fresh Debian,
   Ubuntu and Fedora images, as a first-time user would. It checks the message for missing
   build tools, the install, the shared libraries, `parley doctor` with files for the sound
-  devices, the link handler and `parley doctor --report`. CI runs it on every push to
-  `main`; it passed in all three images for 2.9.1 (1 December 2026).
-- **Never tried:** sound through PipeWire or PulseAudio on a real desktop, headsets,
-  espeak-ng speaking aloud, the GNOME or KDE keyring through `secret-tool`, clicks on the
-  strip's links in a real terminal, Arch Linux.
+  devices, the link handler and `parley doctor --report`. CI runs it in all three images on
+  every push to `main`, every pull request and once a week.
+- **Never tried:** Claude Code itself on Linux with parley's plugin, sound through PipeWire
+  or PulseAudio on a real desktop, headsets, espeak-ng speaking aloud, the GNOME or KDE
+  keyring through `secret-tool`, clicks on the strip's links in a real terminal, Arch Linux.
 
 ## Requirements
 
@@ -38,13 +38,14 @@ container, which has no sound card. If you try it, `parley doctor` is where to s
   `parley doctor` warns about it: `pipewire-alsa` (apt, dnf, pacman); for PulseAudio,
   `libasound2-plugins`, `alsa-plugins-pulseaudio` or `alsa-plugins`.
 - Optional:
-  - `espeak-ng`: the offline voice. Without it, and without an ElevenLabs key, replies are
-    silent. Piper is not supported.
+  - `espeak-ng`: the offline voice, in place of the Mac's `say`. It sounds robotic. Without
+    it, and without an ElevenLabs key, replies are silent. Piper is not supported.
   - `secret-tool` (`libsecret-tools` on Debian and Ubuntu, `libsecret` elsewhere): keys in
-    the desktop keyring.
+    the desktop keyring. `api_key_cmd` then reads `parley key get elevenlabs`.
   - `xdg-utils`: clickable links on the strip.
   - whisper.cpp (`whisper-cli`): offline recognition, and a standby that stays on your
-    computer.
+    computer. No package is fetched for you: build it from
+    https://github.com/ggml-org/whisper.cpp so that `whisper-cli` is on your PATH.
 
 ## Install
 
@@ -81,8 +82,19 @@ installed as a Flatpak or a Snap runs in a sandbox. Parley started from it may n
 sound server, the keyring or Claude Code, and `parley doctor` says so. Use a terminal from
 your distribution's own packages.
 
-**Headphones** cannot be told from loudspeakers on Linux. Talking over the voice is then
-off, which suits loudspeakers. Set `headphones = on` if you wear them.
+## What is different from a Mac
+
+- **Headphones cannot be told from loudspeakers.** PipeWire and PulseAudio show parley one
+  output and do not say what is behind it. Parley treats it as loudspeakers, so talking over
+  the voice and the waiting loop are off. Set `headphones = on` if you wear headphones.
+- **The microphone is the sound system's default input.** Choose it in your sound settings,
+  or name it with `input_device`. A headset's microphone is not swapped for a built-in one,
+  because the sound system does not say which is which.
+- **Microphone access** needs no permission dialog.
+- **Follow in VS Code** always uses the `code` command, which may bring VS Code to the
+  front. Only macOS can open a file behind the window you are in.
+- **"Claude, open shop"** cannot open a terminal on a work job yet: parley says so.
+  `claude attach <id>` (the id is in `claude agents`) opens it by hand.
 
 ## The ten likeliest problems
 

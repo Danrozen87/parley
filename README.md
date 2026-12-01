@@ -24,22 +24,14 @@ you. No push-to-talk, no window to click, and you can still type whenever you li
 One native binary of about 2 MB, four direct dependencies (on Windows, two Windows crates
 replace `libc`), no Python, no system service, no model held in memory. English, Swedish,
 German, French and Spanish.
-The manual, with what to say for what: https://danrozen87.github.io/parley/
+
+**The manual, with what to say for what: https://danrozen87.github.io/parley/**
 
 ## Install
 
-Step by step, without assuming your setup: [INSTALL.md](INSTALL.md).
-
-Requirements: a Mac (Apple Silicon or Intel), Claude Code 2.1.300 or newer used in a
-terminal, Apple's command line tools (`xcode-select --install`). The installer offers to
-install Rust if it is missing.
-
-**Platforms.** macOS is supported. Linux and Windows are experimental: parley builds on
-both and its tests run on both in CI, but it has not been used by a person on either with a
-real microphone and speaker. [docs/linux.md](docs/linux.md) and
-[docs/windows.md](docs/windows.md) say what was checked and what was not. On every platform
-`parley doctor` is the first step, and `parley doctor --report` writes a file to attach to
-an issue (no keys, no words you said).
+A Mac (Apple Silicon or Intel), Claude Code 2.1.300 or newer used in a terminal, and Apple's
+command line tools (`xcode-select --install`). The installer offers to install Rust if it is
+missing. Step by step, without assuming your setup: [INSTALL.md](INSTALL.md).
 
 Download `parley.zip` from https://github.com/Danrozen87/parley/releases, then:
 
@@ -48,32 +40,30 @@ Download `parley.zip` from https://github.com/Danrozen87/parley/releases, then:
     powershell -ExecutionPolicy Bypass -File install.ps1     # Windows
 
 It builds from source on your machine (about a minute), so there is no unsigned download for
-macOS to block, and every line you run is in this folder. Then:
+macOS to block, and every line you run is in this folder. Then run `parley doctor` in the
+terminal app where you run Claude Code (macOS grants microphone access per app), type
+`/parley` in Claude Code, and talk. `bash uninstall.sh` removes it.
 
-1. In the terminal app where you run Claude Code, run `parley doctor`. macOS grants
-   microphone access per app, and that app (Terminal, iTerm, VS Code) is the one that needs
-   it. The doctor plays a chime, speaks with each voice, records you and transcribes it with
-   each recogniser.
-2. In Claude Code, type `/parley`.
-3. Talk. Say "Claude, voice off" to stop, ask Claude to turn voice off, or type `/parley off`.
+**Platforms.** macOS is supported. Linux and Windows are experimental: parley builds on
+both and its tests run on both in CI, but it has not been used by a person on either with a
+real microphone and speaker. [docs/linux.md](docs/linux.md) and
+[docs/windows.md](docs/windows.md) say what was checked and what was not. On every platform
+`parley doctor` is the first step, and `parley doctor --report` writes a file to attach to
+an issue (no keys, no words you said).
 
-`bash install.sh --test` runs the test suite on your machine before installing.
-`bash uninstall.sh` removes parley (`--purge` also removes your settings and stored keys).
-
-**Voices.** With an ElevenLabs key (`parley setup` stores it in the macOS Keychain, or the
-desktop keyring on Linux) you get their low-latency multilingual voice and Scribe
-transcription. Without one, or when the network or your credit runs out, parley falls back
-to the Mac's built-in voices and to local whisper.cpp, which the installer can set up
-(574 MB, optional).
-
-**No Anthropic API key is needed.** Claude itself says what it understood and what it is
-doing, in lines read aloud as it writes them; the receipts are fixed phrases; the small
-models parley asks (the side question, the second look, check-ins, recaps) run as headless
-`claude` on your own Claude Code login. `parley setup` can also store an Anthropic key: with
-one, a small model (Claude Haiku) says back what it understood about a second after your
-last word, and words the step announcements.
+**Accounts.** None beyond Claude Code. With an ElevenLabs key you get their low-latency
+voice and Scribe transcription; without one, or when the network or your credit runs out,
+parley uses the computer's own voice and local whisper.cpp. No Anthropic API key is needed:
+Claude itself says what it understood and what it is doing, the receipts are fixed phrases,
+and the small models parley asks (the side question, the second look, check-ins, recaps) run
+as headless `claude` on your own Claude Code login. An Anthropic key adds a line that says
+back what was understood about a second after your last word, and words the step
+announcements. [INSTALL.md](INSTALL.md) compares the setups.
 
 ## Using it
+
+The [manual](https://danrozen87.github.io/parley/) shows what to say, with examples in all
+five languages. This section is the reference behind it: every rule, wait and setting.
 
 | You hear | It means |
 | :-- | :-- |
@@ -83,7 +73,7 @@ last word, and words the step announcements.
 | The did-not-receive sound | Something failed. A spoken explanation follows if it matters. |
 | "The tests are still running, about two minutes in." | A check-in while Claude works in silence: after 20 s, then every 75 s (`heartbeat_after_s`, `heartbeat_every_s`, `heartbeat_say_every`). Written for the moment by the small model, or a plain line when its words are not ready (`checkin = fixed` keeps to the plain lines). `waiting = loop` or `pulse` adds a soft sound in between. |
 | "Claude wants your go-ahead for this: ... Okay?" | A permission prompt. Answer aloud, or use the keyboard as before. |
-| A very short high tick as you start talking | Claude is working and you were heard. What you say is being sorted. |
+| A short high tick as you start talking | Claude is working and you were heard. What you say is being sorted. |
 
 ### Claude Code's own prompts
 
@@ -158,9 +148,8 @@ the newest message held for later.
   parley still hears the room to catch the way back and keeps nothing of it. Spoken to
   plainly by name meanwhile ("Claude, switch to shop"), it answers with one line, "The
   microphone is off. Say mic on to turn it back on.", at most every two minutes, and does
-  nothing with what was said. Without the
-  name, mute and mic off are asked back first. A switch also works at the end of a longer
-  sentence ("Can we turn that off? Mic off.").
+  nothing with what was said. Without the name, mute and mic off are asked back first. A
+  switch also works at the end of a longer sentence ("Can we turn that off? Mic off.").
 - **Standard or compact replies.** "Claude, short answers" ("korta svar", "kurze
   Antworten", "réponses courtes", "respuestas cortas") makes every reply one spoken sentence
   with the answer, plus whatever cannot be one sentence when you ask for it; "Claude,
@@ -243,9 +232,9 @@ the newest message held for later.
   a `tests` folder) are for the session you are in. The small model only confirms what the
   rules saw a sign for.
 - **"Switch to shop"**, "go to the parley session", "talk to shop", "take me to the recipes
-  one", "the other session", "back to the last session" ("byt till shop", "wechsle zu shop",
-  "passe à shop", "cambia a shop"): the voice moves there, from a session's own listener or from
-  the standby. You hear "You're with shop now.", and what it is doing when that matters
+  one", "switch to the other session", "back to the last session" ("byt till shop",
+  "wechsle zu shop", "passe à shop", "cambia a shop"): the voice moves there, from a
+  session's own listener or from the standby. You hear "You're with shop now.", and what it is doing when that matters
   ("It's waiting for you."). That session's own listener takes the microphone: an open
   floor when it waits, its next step when it works. A session that slept or had voice mode
   off is woken; one that is closed, or has no strip and is not at work, is said to be out
@@ -268,7 +257,8 @@ the newest message held for later.
 - **News, once.** When a session behind the one in front starts waiting for you or
   finishes, and nobody has said so, the session in front says it in a quiet moment ("Shop
   is waiting for you."), never over other speech, never twice. "Take me there" or "switch"
-  right after it moves the voice there; a "yes" or "no" goes where it would have gone. At most one such line every 20 seconds.
+  right after it moves the voice there; a "yes" or "no" goes where it would have gone. At
+  most one such line every 20 seconds.
 - **"Claude, what needs me?"**, "what's running", "what finished": answered at once from the
   sessions' state, by the standby; "what needs me?" by a session's listener too, with more
   than one session open. `parley fleet` lists them.
@@ -279,8 +269,8 @@ the newest message held for later.
 any session's listener or to the standby, about a project with no session open. Parley says
 "Looking into it in Shop.", starts a headless `claude -p` in that folder on your
 subscription, and says the answer when it is done ("Shop: the test run timed out on the
-payment mock."). The whole answer goes into the record. "What's running?" names it while it
-works; an answer you did not hear stays news for "what needs me?".
+payment mock."). The whole answer goes into the record. "What's running?", asked of the
+standby, names it while it works; an answer you did not hear stays news for "what needs me?".
 
 - **Only with "project" or "repo".** Only a sentence that calls the place a project or a
   repo ("project", "repo", "repository"; "projektet", "repot"; "Projekt"; "projet";
@@ -292,8 +282,9 @@ works; an answer you did not hear stays news for "what needs me?".
   committed or pushed, and it cannot ask you anything. It runs with `--restricted` (your
   user, project and local settings are left out, the file tools stay inside the folder),
   `--permission-mode dontAsk` and `--permission-prompts none`, so anything else is refused
-  without asking. A request to change something there is answered with "I can only look and
-  report there for now"; nothing is started.
+  without asking. A request to change something there is answered with "In Shop I can only
+  look and report for now, not change anything."; nothing is started, unless work jobs are
+  on (below).
 - **Which projects.** Those in Claude Code's own list (`~/.claude.json`) that Claude Code
   trusts. A folder it knows but does not trust gets "open it once in Claude Code, then ask
   again"; parley never writes trust. A name it does not know is said back, and a name two
@@ -316,12 +307,42 @@ terminal tab, where you can watch it, answer it and type to it; "Claude, stop th
 job" stops it. A stopped session keeps its conversation: `claude agents` lists it and
 `claude attach` opens it again.
 
+- **Question or work.** The small model (`wake = smart`) reads whether a sentence asks
+  something or asks for a change, in any language; a sentence that could be either is a
+  question, which can only look. Without it, only a request that opens with a verb of
+  change ("fix", "add", "set up", "lägg till", "erstelle", "ajoute", "crea", ...) is work.
+- **What runs without asking.** The session runs with your own Claude Code settings and
+  permission rules, in `acceptEdits` mode. File edits in its folder go ahead without a
+  prompt, and so do plain file commands there: in a test on Claude Code 2.1.322, `rm` of a
+  file inside the folder ran unasked. Anything else that would ask for permission (a
+  network command such as `curl` did) waits until you open the session and answer. Parley
+  never answers a prompt for you, and never uses `bypassPermissions` or
+  `--dangerously-skip-permissions`.
+- **Which folders.** Only folders Claude Code trusts, the same rule as for questions, or a
+  folder parley made itself inside `projects_dir` (listed in `jobs.made` in the state
+  directory, with what tells that folder from one put in its place later). Claude Code
+  shows no trust prompt to a background session, so this check is parley's; a folder under
+  `projects_dir` that parley did not make, or one that has since taken its place, is not
+  trusted for being there. What parley makes is a plain name of letters, digits and
+  dashes, at most two levels down (`projects_dir/group/project`), made so that nothing is
+  overwritten, and checked to be inside `projects_dir` once made, so a link cannot lead out
+  of it.
+- **How many.** One job per project, three at once. A second request for a project whose
+  job is still running is answered with "Shop already has a job running."
+- **Opening it.** macOS only for now: Terminal.app or iTerm2, whichever parley runs in
+  (`TERM_PROGRAM`), or the one `terminal` names (`terminal`, `iterm`). Terminal.app opens
+  a new window, iTerm2 a new tab. The first time, macOS asks whether your terminal may
+  control Terminal or iTerm2. On Linux and Windows parley says it cannot open one yet;
+  `claude attach <id>` (the id is in `claude agents`) does it by hand.
+- **Voice in the opened session.** The session runs your plugins, parley's among them, with
+  voice mode off. Type `/parley` in it to talk to it.
+
 **A new project** is a short conversation. "Claude, start a new project called recipes and
 set up a small web app for my recipes" makes the folder and starts the work there. Parley
 asks only for what is missing and waits 40 seconds for each answer. An answer it cannot
 read does not end the request: it asks again, up to twice, naming the choices. A folder is
-found wherever it is in the answer ("let's put it inside of side work" for `side-work`). "Never
-mind" drops the request.
+found wherever it is in the answer ("let's put it inside of side work" for `side-work`).
+"Never mind" drops the request.
 
 - **No name.** "Claude, I want us to create a new project, it should be my presentation for
   tomorrow. Can you set that up?" gets "What shall I call it? Presentation?", and a yes is
@@ -356,40 +377,11 @@ mind" drops the request.
   held sentence that nobody sent on within 50 seconds (the listener that asked has gone) is
   dropped, never sent later. "The new project is going well" is not asked about.
 
-- **Question or work.** The small model (`wake = smart`) reads whether a sentence asks
-  something or asks for a change, in any language; a sentence that could be either is a
-  question, which can only look. Without it, only a request that opens with a verb of
-  change ("fix", "add", "set up", "lägg till", "erstelle", "ajoute", "crea", ...) is work.
-- **What runs without asking.** The session runs with your own Claude Code settings and
-  permission rules, in `acceptEdits` mode. File edits in its folder go ahead without a
-  prompt, and so do plain file commands there: in a test on Claude Code 2.1.322, `rm` of a
-  file inside the folder ran unasked. Anything else that would ask for permission (a
-  network command such as `curl` did) waits until you open the session and answer. Parley
-  never answers a prompt for you, and never uses `bypassPermissions` or
-  `--dangerously-skip-permissions`.
-- **Which folders.** Only folders Claude Code trusts, the same rule as for questions, or a
-  folder parley made itself inside `projects_dir` (listed in `jobs.made` in the state
-  directory, with what tells that folder from one put in its place later). Claude Code
-  shows no trust prompt to a background session, so this check is parley's; a folder under
-  `projects_dir` that parley did not make, or one that has since taken its place, is not
-  trusted for being there. What parley makes is a plain name of letters, digits and dashes, at most two
-  levels down (`projects_dir/group/project`), made so that nothing is overwritten, and
-  checked to be inside `projects_dir` once made, so a link cannot lead out of it.
-- **How many.** One job per project, three at once. A second request for a project whose
-  job is still running is answered with "Shop already has a job running."
-- **Opening it.** macOS only for now: Terminal.app or iTerm2, whichever parley runs in
-  (`TERM_PROGRAM`), or the one `terminal` names (`terminal`, `iterm`). Terminal.app opens
-  a new window, iTerm2 a new tab. The first time, macOS asks whether your terminal may
-  control Terminal or iTerm2. On Linux and Windows parley says it cannot open one yet;
-  `claude attach <id>` (the id is in `claude agents`) does it by hand.
-- **Voice in the opened session.** The session runs your plugins, parley's among them, but
-  with voice mode off. Type `/parley` in it to talk to it; moving the microphone between
-  sessions by voice is not there yet.
-
 ### Settings and commands
 
-Settings live in `~/.config/parley/config` and apply from the next turn; every option is in
-[config.example](config.example) with its default.
+Settings live in `~/.config/parley/config` (on Windows `%APPDATA%\parley\config`) and apply
+from the next turn; every option is in [config.example](config.example) with its default and
+its bounds.
 
     parley setup          keys and language
     parley doctor         check microphone, speaker, engines, one round trip (--report for a file)
@@ -400,8 +392,12 @@ Settings live in `~/.config/parley/config` and apply from the next turn; every o
     parley log            recent activity (never your words)
     parley record export  the latest session's record (--format jsonl|md, --session, --since, --until)
     parley record wipe    forget every session's record
+    parley voices         the ElevenLabs voices your key can use
     parley say TEXT       speak through the configured voices
     parley listen         transcribe one utterance and print it
+    parley key get NAME   print a key `parley setup` stored (elevenlabs, anthropic); `key delete NAME` removes it
+    parley where state    where parley keeps its state (`where config`: the config file)
+    parley version        the version
 
 ## How it works
 
@@ -458,9 +454,10 @@ tool, and nothing types into your terminal.
   default), the microphone stays open** while any session has voice mode on or asleep, up to
   `standby_hours` (8) after you last used parley, and macOS shows it in use all that time.
   `parley off` ends all of it; `standby = off` keeps the microphone closed between listeners.
-- **What the standby does with what it hears.** It looks only at utterances of about three
-  seconds or less. With whisper-cli and its model installed, they are transcribed on this
-  computer and nothing leaves it unless it starts with the name. **Without a local
+- **What the standby does with what it hears.** It looks at utterances of 3.6 seconds or
+  less, and, with a local recogniser, at the first two seconds of longer ones. With
+  whisper-cli and its model installed, they are transcribed on this computer and nothing
+  leaves it unless it starts with the name. **Without a local
   recogniser, short utterances go to ElevenLabs** to find the name, and only for
   `standby_cloud_minutes` (120) after you last used parley; then the standby ends.
   `parley status` says which it is. Nothing it hears is kept or logged.
@@ -502,7 +499,8 @@ tool, and nothing types into your terminal.
   | the check-in, with `wake = smart` and `checkin = live` | Anthropic, through your Claude Code login | What you asked for, the last line Claude said aloud, its last four steps as it described them (never a command line), how many helpers are out and how long it has been. |
   | "voice off" without the name, "you missed that" in words the list does not know, a yes to a prompt in words the list does not know | Anthropic, through your Claude Code login | The words (and for a prompt, what was asked), for one word or one line in reply. |
   | "what needs me?", "what's running" | nowhere, or Anthropic when a session's small model is already running | The sessions' names and states, to word the answer; otherwise it is composed on your computer. |
-  | "tell the shop one to ..." in words the rules do not place | Anthropic, through your Claude Code login | The sentence and the sessions' names. |
+  | "switch to shop", "tell the shop one to ..." or the answer to "Which one?", in words the rules do not place | Anthropic, through your Claude Code login | The sentence and the sessions' names. |
+  | a step Claude takes that could go either way, with `wake = smart` | Anthropic, through your Claude Code login | Claude's description of the step (never a command line) and the last 1,500 characters of the session, for one word. Without an Anthropic key, the step's description again, for the line that is said. |
   | "in the shop repo, ..." for a project nobody has open | Anthropic, through your Claude Code login | With `wake = smart`: the sentence, the open sessions' names and the names of the folders Claude Code knows, for one line. For a question: the request, to a headless `claude -p` in that folder that reads its files (Read, Grep and Glob only). For work (`work_jobs = on`): the request, on stdin, to a background session of Claude Code in that folder with your own settings, which can edit its files. |
   | speech the standby hears | nowhere with whisper-cli; ElevenLabs without it | Short utterances, to find the name. |
   | an answer to a prompt read aloud | your Claude Code session | "Yes", "no", "always", an option, or your sentence as the reason a call was refused. |
@@ -565,7 +563,7 @@ never taken.
 
 ## What has been verified, and what has not
 
-**By the test suite** (`cd engine && cargo test --release`; 447 tests, about three minutes,
+**By the test suite** (`cd engine && cargo test --release`; 448 tests, about three minutes once built,
 and three more run by hand against the real small model):
 it passes on macOS on Apple Silicon. CI runs it on macOS and Linux, and on Windows without
 failing the run; the engine and every test compile for `x86_64-pc-windows-msvc`. The
@@ -574,7 +572,9 @@ microphone, a file as the speaker, a local server standing in for ElevenLabs and
 Anthropic API, and one stand-in program (`engine/fake`) for `claude`, VS Code, `say` and
 the rest. They cover the loop and every fallback, the five languages, the prompts answered
 by voice, the routes and their receipts, the second look, the standby, several sessions,
-question jobs (only Read, Grep and Glob, the request on stdin, never in the log), work jobs
+moving the voice between sessions (switching, "which sessions do I have?", "tell shop to
+...", the news lines and "take me there", "Claude, stop" from anywhere), question jobs (only
+Read, Grep and Glob, the request on stdin, never in the log), work jobs
 (the flags of `claude --bg`, the setting, trust, open and stop), new projects (the
 projects folder asked for and saved only after a yes, where inside it, a folder that is
 there, a link out, the question back and the sentence it holds), the
@@ -616,7 +616,7 @@ in 0.6 to 1.4 s.
 **Not verified:**
 
 - A real microphone in a real room over a day of use, with a strong main model.
-- Linux and Windows with a real microphone and speaker, and Claude Code's hooks on Windows.
+- Linux and Windows with a real microphone and speaker, and Claude Code's hooks on either.
 - A standby with a real microphone, and whether macOS keeps a detached standby's microphone
   access after the terminal that started it quits.
 - A wireless headset on this version, and whether 0.35 s wakes one after a long idle.
@@ -624,9 +624,14 @@ in 0.6 to 1.4 s.
 - The live Anthropic Messages API (used only with your own key): tested against a stand-in.
 - A question job's `<start>` reading against the real small model, and how long real
   questions take.
-- Work jobs end to end through parley with the real `claude`: they are tested against the
-  stand-in only. Opening a terminal (`osascript` with Terminal.app and iTerm2, and the
-  permission macOS asks for) was not run on a screen, and neither was `claude attach`.
+- Work jobs, and moving the voice between sessions (switching, the picker, "tell shop to
+  ...", the news lines, "Claude, stop" from anywhere), end to end with the real `claude` and
+  the real services: they are tested against the stand-ins only (`engine/fake` for `claude`,
+  a local server for the APIs). A click on a row of the strip's picker is tested in two
+  halves: the strip's link (`plugin/hooks/strip.test.tsx`) and what the engine does with
+  it; a click in a real terminal was not. Opening a terminal (`osascript` with Terminal.app and
+  iTerm2, and the permission macOS asks for) was not run on a screen, and neither was
+  `claude attach`.
 - The new-project conversation with a real microphone. A sentence held by "are you asking
   me to create a new project?" and sent on after a no is tested through a session's own
   listener; through the standby it is tested only for the questions about the projects
@@ -659,13 +664,13 @@ hardware and the rules a change keeps. Security problems: [SECURITY.md](SECURITY
     scripts/check.sh                                          # every check CI runs
     cd engine && cargo test --release route:: -- --nocapture  # the sorting corpus report
 
-About 21,000 lines of Rust in `engine/src`, one job per file: `hooks.rs` (the Claude Code
+About 26,000 lines of Rust in `engine/src`, one job per file: `hooks.rs` (the Claude Code
 events), `listen.rs` (speak, hear, hand over), `route.rs` (who a sentence is for), `lane.rs`
 (the second look), `ask.rs` (prompts asked aloud), `stream.rs` (live transcription),
 `vad.rs` (turn detection), `audio.rs` (devices), `engines.rs` (speech in and out), `live.rs`
 (what you hear while Claude works), `surface.rs` (what is worth saying), `side.rs` (the side
-question), `record.rs` and `recap.rs`, `standby.rs`, `fleet.rs`, `jobs.rs` and `work.rs` (several
-sessions and projects), `follow.rs` (VS Code), `doctor.rs` (the commands), and `os/`
+question), `record.rs` and `recap.rs`, `standby.rs`, `fleet.rs`, `front.rs`, `jobs.rs`, `work.rs` and
+`new_project.rs` (several sessions and projects), `follow.rs` (VS Code), `doctor.rs` (the commands), and `os/`
 (everything that differs between macOS, Linux and Windows). Dependencies: `cpal`,
 `serde_json`, `tungstenite`, `libc` (macOS and Linux), and on Windows `windows-sys` and
 `windows`, both already in the tree through `native-tls` and `cpal`. `engine/launcher` is

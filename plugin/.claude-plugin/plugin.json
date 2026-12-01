@@ -1,7 +1,7 @@
 {
   "name": "parley",
   "displayName": "Parley",
-  "version": "2.11.0",
+  "version": "2.11.1",
   "description": "Hands-free voice for Claude Code: you talk, Claude works, the outcome is read back to you.",
   "author": {
     "name": "Parley"

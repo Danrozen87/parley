@@ -393,7 +393,7 @@ tbody th small { display: block; font: inherit; font-weight: 400; color: var(--i
                 <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5v9M5 8l4 4 4-4M3 15.5h12"/></svg>
                 Download Parley
             </a>
-            <span class="ver">Version <span data-version>2.11.0</span>, for macOS</span>
+            <span class="ver">Version <span data-version>2.11.1</span>, for macOS</span>
             <a class="src" href="https://github.com/Danrozen87/parley">Source code</a>
         </div>
 
@@ -402,7 +402,7 @@ tbody th small { display: block; font: inherit; font-weight: 400; color: var(--i
             <li><strong>Run <code>bash install.sh</code></strong><span>It builds Parley on your computer in about a minute, then asks for keys and whether to set up offline listening. Each question can be skipped.</span></li>
             <li><strong>Type <code>/parley</code> in Claude Code</strong><span>and start talking.</span></li>
         </ol>
-        <p class="after-install">Before the first time, run <code>parley doctor</code> in the terminal app you use Claude Code in. It asks for microphone access for that app, then plays a chime, speaks, records you and transcribes it, so you know every link works. On Windows the installer is <code>install.ps1</code>; read the <a href="https://github.com/Danrozen87/parley/blob/main/INSTALL.md">install guide</a> first.</p>
+        <p class="after-install">Before the first time, run <code>parley doctor</code> in the terminal app you use Claude Code in. It asks for microphone access for that app, then plays a chime, speaks, records you and transcribes it, so you know every link works. On Windows the installer is <code>install.ps1</code>; read the <a href="https://github.com/Danrozen87/parley/blob/main/docs/windows.md">Windows page</a> first.</p>
 
         <dl class="facts">
             <dt>Where it runs</dt>
@@ -445,7 +445,7 @@ tbody th small { display: block; font: inherit; font-weight: 400; color: var(--i
                     <h3>Turn my mic off</h3>
                     <div class="goal-in">
                         <p class="phrase">“Claude, mic off.”</p>
-                        <p>Nothing you say reaches Claude or is kept, and prompts stay on the screen. Parley still listens for one thing: <span class="q">“Mic on.”</span> Call it by name meanwhile and it says, at most every two minutes, that the microphone is off and how to turn it on.</p>
+                        <p>Nothing you say reaches Claude or is kept, and prompts stay on the screen. Parley still listens for one thing: <span class="q">“Mic on.”</span> Call it by name meanwhile and it answers, at most every two minutes: “The microphone is off. Say mic on to turn it back on.”</p>
                         <details class="langs"><summary>In Swedish, German, French and Spanish</summary>
                             <dl>
                                 <dt>Swedish</dt><dd lang="sv"><span class="q">“Claude, mic av.”</span> Back: <span class="q">“Mic på.”</span></dd>
@@ -461,7 +461,7 @@ tbody th small { display: block; font: inherit; font-weight: 400; color: var(--i
                     <h3>Stop Claude</h3>
                     <div class="goal-in">
                         <p class="phrase">“Claude, stop.”</p>
-                        <p>Claude’s next tool call is refused, so it halts at the next step and says where it got to. A command that is already running keeps running; Esc stops that. Within five seconds, <span class="q">“Continue”</span> takes the stop back.</p>
+                        <p>Claude’s next tool call is refused, so it halts at the next step and says where it got to. A command that is already running keeps running; Esc stops that. Within five seconds, <span class="q">“Continue”</span> takes the stop back. Said in a session where nothing is at work, it stops the session that is: “Stopping shop at its next step.” With several at work, Parley asks which.</p>
                         <details class="langs"><summary>In Swedish, German, French and Spanish</summary>
                             <dl>
                                 <dt>Swedish</dt><dd lang="sv"><span class="q">“Claude, vänta.”</span> <span class="q">“Claude, stopp.”</span></dd>
@@ -525,7 +525,7 @@ tbody th small { display: block; font: inherit; font-weight: 400; color: var(--i
                     <h3>What needs me</h3>
                     <div class="goal-in">
                         <p class="phrase">“Claude, what needs me?”</p>
-                        <p>Answered from the state of your open sessions: “Shop is waiting on a yes. Parley finished: all green.” <span class="q">“What’s running?”</span> and <span class="q">“What finished?”</span> work too.</p>
+                        <p>Answered from the state of your open sessions, when more than one is open: “Shop is waiting on a yes. Parley finished: all green.” When no session is listening, the standby also answers <span class="q">“What’s running?”</span> and <span class="q">“What finished?”</span></p>
                         <details class="langs"><summary>In Swedish, German, French and Spanish</summary>
                             <dl>
                                 <dt>Swedish</dt><dd lang="sv"><span class="q">“Vad behöver mig?”</span> <span class="q">“Vad är klart?”</span></dd>
@@ -541,7 +541,7 @@ tbody th small { display: block; font: inherit; font-weight: 400; color: var(--i
                     <h3>Switch sessions</h3>
                     <div class="goal-in">
                         <p class="phrase">“Switch to shop.”</p>
-                        <p>The voice moves to that session, and its own listener takes the microphone. You hear “You’re with shop now.”, and what it is doing when that matters: “It’s waiting for you.” <span class="q">“The other session”</span> and <span class="q">“back to the last session”</span> work too; a bare “the other one” or “the previous one” stays with the session you are in, since it is as often about code. <span class="q">“Which sessions do I have?”</span> names them with what each is doing and asks which one; answer with a name or “the second one”, no “Claude” needed, or “never mind”. When another session starts waiting for you, Parley says so once, in a quiet moment, and <span class="q">“take me there”</span> goes there.</p>
+                        <p>The voice moves to that session, and its own listener takes the microphone. You hear “You’re with shop now.”, and what it is doing when that matters: “It’s waiting for you.” <span class="q">“Switch to the other session”</span> and <span class="q">“back to the last session”</span> work too; a bare “the other one” or “the previous one” stays with the session you are in, since it is as often about code. <span class="q">“Which sessions do I have?”</span> names them with what each is doing and asks which one; answer within 25 seconds with a name or “the second one”, no “Claude” needed, or “never mind”. When another session starts waiting for you or finishes, the session you are in says so once, in a quiet moment: “Shop is waiting for you.” <span class="q">“Take me there”</span> right after it goes there.</p>
                         <details class="langs"><summary>In Swedish, German, French and Spanish</summary>
                             <dl>
                                 <dt>Swedish</dt><dd lang="sv"><span class="q">“Byt till shop.”</span> <span class="q">“Vilka sessioner har jag?”</span></dd>
@@ -573,7 +573,7 @@ tbody th small { display: block; font: inherit; font-weight: 400; color: var(--i
                     <h3>A project not open</h3>
                     <div class="goal-in">
                         <p class="phrase">“Claude, in the shop repo, check why the tests failed.”</p>
-                        <p>For a project with no session open. You hear “Looking into it in Shop.”, and the answer when it is ready, with the project’s name in front. It only reads there: ask it to change something and Parley says it can only look for now, unless work jobs are on. A name it does not know, or two folders with one name, is asked back.</p>
+                        <p>For a project with no session open. You hear “Looking into it in Shop.”, and the answer when it is ready, with the project’s name in front. It only reads there: ask it to change something and Parley says it can only look for now, unless work jobs are on. A name it does not know is said back, and two folders with one name are asked about. Plain rules read “in the shop repo” and “i shop-repot”; the German, French and Spanish wordings below are read by the small model (<code>wake = smart</code>).</p>
                         <details class="langs"><summary>In Swedish, German, French and Spanish</summary>
                             <dl>
                                 <dt>Swedish</dt><dd lang="sv"><span class="q">“Claude, i shop-repot, kolla varför testerna föll.”</span></dd>
@@ -589,7 +589,7 @@ tbody th small { display: block; font: inherit; font-weight: 400; color: var(--i
                     <h3>Work in the background</h3>
                     <div class="goal-in">
                         <p class="phrase">“Claude, in the shop project, add a dark mode toggle to the settings page.”</p>
-                        <p>With <code>work_jobs = on</code>, a request to change something in a project with no session open starts a Claude in the background there. You hear “Started work in Shop.”, then “Shop is waiting for your go-ahead.” when it needs a permission, and “Shop is done” with what it did. <span class="q">“Claude, start a new project called recipes and set up a small web app”</span> makes the folder first. Parley asks only for what is missing: what to call it, where you keep your projects the first time, and which folder inside it. A sentence that only may ask for a new project gets “Are you asking me to create a new project?”; a no, or silence, sends your words to Claude as they were. <span class="q">“Claude, open shop”</span> shows it in a terminal on a Mac, <span class="q">“Claude, stop the shop job”</span> stops it.</p>
+                        <p>With <code>work_jobs = on</code>, a request to change something in a project with no session open starts a Claude in the background there. You hear “Started work in Shop.”, then “Shop is waiting for your go-ahead.” when it needs a permission, and “Shop is done” with what it did. <span class="q">“Claude, start a new project called recipes and set up a small web app”</span> makes the folder first. Parley asks only for what is missing: what to call it, where you keep your projects the first time, and which folder inside it. A sentence that only may ask for a new project gets “Are you asking me to create a new project?”; a no, or silence, sends your words to Claude as they were. <span class="q">“Claude, open shop”</span> shows it in a terminal on a Mac, <span class="q">“Claude, stop the shop job”</span> stops it. The German, French and Spanish requests below are read by the small model, as in the card before.</p>
                         <details class="langs"><summary>In Swedish, German, French and Spanish</summary>
                             <dl>
                                 <dt>Swedish</dt><dd lang="sv"><span class="q">“Claude, i shop-projektet, lägg till ett mörkt läge på inställningssidan.”</span> <span class="q">“Claude, skapa ett nytt projekt som heter recept och sätt upp en liten webbapp.”</span> <span class="q">“Claude, öppna shop.”</span> <span class="q">“Claude, stoppa shop-jobbet.”</span></dd>
@@ -821,10 +821,11 @@ tbody th small { display: block; font: inherit; font-weight: 400; color: var(--i
         <h2 id="s-standby">One ear for all sessions</h2>
         <div class="body">
             <p>Each session listens for 30 minutes after the last thing said. After that, or when you switch voice off by voice, one standby keeps the microphone for every session and waits for the name. It starts with your first voice session and ends eight hours after you last used Parley, or at <code>parley off</code>.</p>
-            <p>From the standby you can wake a session (<span class="q">“Claude, wake up”</span>), ask what needs you, move the voice to a session, and send words to any open session by its folder’s name. One session is in front: the one you last spoke or typed to, and the one your words go to. A session that is not in front stays quiet while it works and leaves the microphone to the one in front; a decision it needs and its closing line are said with its name in front, at most one such line every 20 seconds.</p>
-            <p>A project with no session open can be asked about too, from the standby or from any session: <span class="q">“Claude, in the shop repo, why did the tests fail?”</span> Parley starts a Claude in that folder that can only read and search it, and says the answer when it is ready. Say “project” or “repo” with its name: without that word, a place is the open session’s. Only folders Claude Code already knows and trusts, one question at a time. <span class="q">“What’s running?”</span> names it while it works. <code>jobs = off</code> switches this off.</p>
+            <p>From the standby you can wake a session (<span class="q">“Claude, wake up”</span>) and ask what needs you. From the standby or from any session you can move the voice to another session (<span class="q">“Switch to shop”</span>) and send words to an open session by its folder’s name (<span class="q">“Tell shop to run the tests”</span>). One session is in front: the one you last spoke or typed to, and the one your words go to. A session that is not in front stays quiet while it works and leaves the microphone to the one in front; a decision it needs and its closing line are said with its name in front, at most one such line every 20 seconds.</p>
+            <p>A project with no session open can be asked about too, from the standby or from any session: <span class="q">“Claude, in the shop repo, why did the tests fail?”</span> Parley starts a Claude in that folder that can only read and search it, and says the answer when it is ready. Say “project” or “repo” with its name: without that word, a place is the open session’s. Only folders Claude Code already knows and trusts, one question at a time. From the standby, <span class="q">“What’s running?”</span> names it while it works. <code>jobs = off</code> switches this off.</p>
             <p>Work can start the same way, if you switch it on with <code>work_jobs = on</code>: <span class="q">“Claude, in the shop project, add a dark mode toggle.”</span> Parley starts a background session of Claude Code in that folder, with your own settings. It is off until you switch it on. File edits in the folder go ahead without asking, and so do plain file commands there, a delete among them; anything else that would ask for permission waits for you, and Parley says so. It never answers a prompt for you. When it is done you hear what it did. <span class="q">“Claude, open shop”</span> opens it in Terminal or iTerm2 on a Mac, where you can answer it and keep going; <span class="q">“Claude, stop the shop job”</span> stops it. Only folders Claude Code trusts, or a new one Parley made inside your projects folder. One job per project, three at once.</p>
-            <p class="soft">With whisper-cli and its model installed (the installer offers them), the standby recognises the name on your computer, and nothing it hears leaves it unless it starts with the name. Without them, utterances of about three seconds or less go to ElevenLabs to find the name, and only for two hours after you last used Parley. <code>parley status</code> says which. <code>standby = off</code> switches the standby off.</p>
+            <p>A new project is a short conversation: <span class="q">“Claude, start a new project called recipes and set up a small web app.”</span> Parley asks only for what is missing and waits 40 seconds for each answer; one it cannot read is asked again, twice at most. The first time, it asks where you keep your projects and saves that folder as <code>projects_dir</code> only after your yes. Then it asks which folder inside it the project goes in, or “right at the top”; “a new folder called talks” makes one. <span class="q">“Never mind”</span> drops the request.</p>
+            <p class="soft">With whisper-cli and its model installed (the installer offers them), the standby recognises the name on your computer, and nothing it hears leaves it unless it starts with the name. Without them, utterances of 3.6 seconds or less go to ElevenLabs to find the name, and only for two hours after you last used Parley. <code>parley status</code> says which. <code>standby = off</code> switches the standby off.</p>
         </div>
     </div>
 </section>
@@ -852,7 +853,7 @@ tbody th small { display: block; font: inherit; font-weight: 400; color: var(--i
                 <dt>To ElevenLabs</dt>
                 <dd>With ElevenLabs transcription, everything said while Parley listens, including speech that turns out not to be meant for Claude. And the text of every line it speaks.</dd>
                 <dt>To Anthropic, through your Claude Code login</dt>
-                <dd>What you say to Claude, as a message in your session. A sentence without the name, a side question, a check-in and a step that could go either way go to a small model the same way, the first two with a recent part of the session. A recap sends the whole session: the record, and Claude Code’s transcript for what the record does not hold, never tool calls or their output. A question for a project nobody has open sends your request, and that project’s files as Claude reads them, like any Claude Code session there; Parley reads Claude Code’s list of projects on your computer and sends only their names. A work job is a Claude Code session of its own in that folder, and sends what any session there sends.</dd>
+                <dd>What you say to Claude, as a message in your session. A sentence without the name, a side question and a step that could go either way go to a small model the same way, with a recent part of the session; a check-in, with what you asked for and Claude’s last steps. A recap sends the whole session: the record, and Claude Code’s transcript for what the record does not hold, never tool calls or their output. A question for a project nobody has open sends your request, and that project’s files as Claude reads them, like any Claude Code session there; Parley reads Claude Code’s list of projects on your computer and sends only their names. A work job is a Claude Code session of its own in that folder, and sends what any session there sends.</dd>
                 <dt>With an Anthropic key</dt>
                 <dd>Optional. Under that key, a fast model also says back what it understood, words the step announcements and answers side questions. Without a key none of that is sent.</dd>
                 <dt>All on your computer</dt>
