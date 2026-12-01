@@ -70,7 +70,8 @@ fn at_login_it_stays_up_with_no_session_and_past_the_hours_and_ends_with_a_typed
     assert!(!w.log().contains("standby: ended"), "{}", w.log());
     assert_eq!(state_word(&w), "listening");
     let status = w.run(&["login", "status"], "").stdout;
-    assert!(status.contains("now: resting: listening for the name, on this computer only"), "{status}");
+    // Windows has no login item yet, and says so; the standby itself runs there all the same.
+    assert!(cfg!(windows) || status.contains("now: resting: listening for the name, on this computer only"), "{status}");
     // A standby a voice session starts finds the one from login there, and leaves.
     let mut second = w.spawn(&["standby"], "{\"why\":\"a test\"}");
     assert_eq!(exited_within(&mut second, 5), Some(0), "one standby per machine");
@@ -341,7 +342,7 @@ fn parley_login_writes_and_removes_the_login_item_in_this_home_only() {
     // The setting is off until `parley login on`: nothing is registered.
     std::fs::write(w.dir.join("config"), w.read("config").replace("at_login = on\n", "")).unwrap();
     let status = w.run(&["status"], "").stdout;
-    assert!(status.contains("at login     off"), "{status}");
+    assert!(status.contains(if cfg!(windows) { "at login     not supported on Windows yet" } else { "at login     off" }), "{status}");
     let Some((path, tool)) = item(&w) else {
         let out = w.run(&["login", "on"], "");
         assert_eq!(out.code, 1);
