@@ -48,33 +48,35 @@ impl Tier {
     }
 }
 
-/// The pool, in LANGS order, each as (early, a while, long). The first early one is the
+/// The pool, in LANGS order, each as (early, a while, long). None of them apologises or
+/// reports that there is no news: the voice reads a sorry line as a sorry one, and a long
+/// piece of work is nothing to be sorry for. The first early one is the
 /// plain check-in of 2.6.0 (`Msg::StillWorking`).
 const POOL: [[[&str; 3]; 3]; 5] = [
     [
-        ["", "Still on it, nothing to report yet.", "Working away, nothing new so far."],
-        ["Still going, this one takes a bit longer.", "Still at it, working my way through.", "Taking a little while, but it's moving."],
-        ["Sorry, this is a long one. Still on it.", "Still here, still working through it.", "This is taking a while. I haven't forgotten you."],
+        ["", "Still on it.", "Working on it, more soon."],
+        ["Still going, this one takes a bit longer.", "Still at it, working my way through.", "It's moving along."],
+        ["This is a longer one. Still on it.", "Still here and working through it.", "A big piece of work, this. Still going."],
     ],
     [
-        ["", "Är kvar i det, inget nytt än.", "Håller på med det fortfarande."],
-        ["Det tar lite tid, men det rullar på.", "Fortfarande igång, det här tar en stund.", "Tuggar vidare på det."],
-        ["Det här drar ut på tiden, men jag är kvar.", "Förlåt att det dröjer, jobbar fortfarande.", "Fortfarande här. Det är ett långt pass, det här."],
+        ["", "Jag håller på med det.", "Jobbar på, mer strax."],
+        ["Det tar en liten stund, men det rullar på.", "Fortfarande igång, det här tar en stund.", "Tuggar vidare på det."],
+        ["Det här är ett längre pass. Jag är kvar.", "Jobbar vidare, det är en större bit.", "Fortfarande här och igång."],
     ],
     [
-        ["", "Bin noch dran, noch nichts Neues.", "Läuft noch, ich melde mich."],
-        ["Dauert ein bisschen, aber ich bin dran.", "Noch nicht fertig, das braucht etwas.", "Zieht sich etwas, läuft aber."],
-        ["Sorry, das dauert länger. Bin weiter dran.", "Bin noch da, das ist ein größerer Brocken.", "Immer noch dran, ich hab dich nicht vergessen."],
+        ["", "Ich bin dran.", "Läuft, gleich mehr."],
+        ["Dauert ein bisschen, aber ich bin dran.", "Noch in Arbeit, das braucht etwas.", "Es geht voran."],
+        ["Das ist ein längeres Stück. Ich bin weiter dran.", "Bin noch da, das ist ein größerer Brocken.", "Immer noch dran, es läuft."],
     ],
     [
-        ["", "Toujours dessus, rien de nouveau pour l'instant.", "Je bosse dessus, pas encore de nouvelles."],
-        ["Ça prend un peu de temps, mais je suis dessus.", "Pas encore fini, ça demande un moment.", "Toujours en cours, ça prend son temps."],
-        ["Désolé, c'est long. Je suis toujours dessus.", "Toujours là, c'est un gros morceau.", "Ça traîne un peu, mais je ne lâche pas."],
+        ["", "Je suis dessus.", "Ça avance, la suite arrive."],
+        ["Ça prend un peu de temps, mais je suis dessus.", "Encore en cours, ça demande un moment.", "Ça avance bien."],
+        ["C'est un gros morceau. Je suis toujours dessus.", "Toujours là, ça avance.", "Ça prend du temps, mais je ne lâche pas."],
     ],
     [
-        ["", "Sigo en ello, nada nuevo todavía.", "Aquí sigo, trabajando en ello."],
-        ["Está tardando un poco, pero sigo.", "Todavía no he terminado, lleva su tiempo.", "Sigo dándole, esto tarda un rato."],
-        ["Perdona la espera, sigo con ello.", "Sigo aquí, esto va para largo.", "Esto se está alargando, pero no lo suelto."],
+        ["", "Sigo con ello.", "Avanzando, enseguida más."],
+        ["Está tardando un poco, pero sigo.", "Todavía en marcha, lleva su tiempo.", "Va avanzando."],
+        ["Esto es más largo. Sigo con ello.", "Sigo aquí, es un trabajo grande.", "Lleva su tiempo, pero no lo suelto."],
     ],
 ];
 
@@ -265,7 +267,7 @@ mod tests {
             [Tier::Early, Tier::Early, Tier::While, Tier::While, Tier::Long, Tier::Long]
         );
         assert!(pool(None, Tier::Early).contains(&"Still working on it."), "the plain one is still there, early");
-        assert!(pool(Some("sv"), Tier::Long).contains(&"Förlåt att det dröjer, jobbar fortfarande."));
+        assert!(pool(Some("sv"), Tier::Long).contains(&"Jobbar vidare, det är en större bit."));
         assert_eq!(pool(Some("pl"), Tier::While), pool(None, Tier::While), "another language gets the English pool");
     }
 

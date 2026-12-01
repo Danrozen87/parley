@@ -74,7 +74,7 @@ end-to-end tests in `engine/tests` that run the real `parley` binary as Claude C
 - On a slow or busy machine, `PARLEY_TEST_SLOW=2` stretches the latency ceilings in the
   tests by that factor; the floors, the order and the content are never stretched. CI
   sets it.
-- Two unit tests ask the real small model through your own `claude`. They are the only
+- Three unit tests ask the real small model through your own `claude`. They are the only
   tests that do, and they run only when asked:
   `cargo test --release -- --ignored real_model`.
 

@@ -81,6 +81,27 @@
 # jobs        = on                         # off = a project's name is just words for the session
 # job_model   = ""                         # empty = Claude Code's own default; e.g. sonnet, haiku
 # job_minutes = 10                         # a question with no answer by then is given up on
+#
+# ── Work for a project nobody has open ────────────────────────────────────────────────
+# "Claude, in the shop project, add a dark mode", or "Claude, start a new project called
+# recipes and set up a small web app": parley starts a background session of Claude Code
+# (`claude --bg`) in that folder, on your subscription, says when it is done or waiting
+# for you, and "Claude, open shop" opens it in a terminal tab (macOS). "Claude, stop the
+# shop job" stops it. The session runs with your own permission settings in acceptEdits
+# mode: file edits in the folder go ahead without asking, and so do plain file commands
+# there (a delete inside the folder ran unasked in a test); anything else that would ask
+# for permission waits for you. Nothing is approved for you and no permission is
+# bypassed. Only folders Claude Code trusts, or one parley made inside projects_dir. One
+# job per project, three at once. Off by default. Work jobs only run with question jobs
+# on; job_model sets their model as well.
+# A new project is a short conversation: parley asks what to call it when no name was
+# said, where your projects are when projects_dir is not set (and saves it only after a
+# yes), and which folder inside it the project goes in.
+# work_jobs    = off                       # on = a spoken request for work starts a session
+# projects_dir = ""                        # the folder you keep your projects in, with your
+#                                          # own folders inside it, e.g. ~/Documents/Projects;
+#                                          # empty = parley asks the first time
+# terminal     = auto                      # auto (the one parley runs in), terminal or iterm
 
 # ── While Claude works ────────────────────────────────────────────────────────────────
 # The acknowledgement and the step lines (ack, narrate_tools) are written by a small fast

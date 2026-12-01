@@ -457,6 +457,16 @@ fn listen(cfg: &Cfg, ear: &mut Ear, began: Instant, checked: &mut Instant) -> Pa
             if let Some(why) = over(cfg, began, checked) {
                 return Pause::End(why);
             }
+            // "Are you asking me to create a new project?" had no answer: the sentence it
+            // held goes where it would have gone, word for word (new_project.rs). Also one a
+            // session's listener held, when that listener has gone.
+            if let Some((said, rest, owner)) = crate::new_project::expired(None) {
+                let all = fleet::members_checked(cfg);
+                match all.iter().find(|m| !owner.is_empty() && m.sid == owner) {
+                    Some(m) => drop(hand(cfg, &mut ear.spk, &all, m, &rest, lang(), Instant::now())),
+                    None => routed(cfg, &mut ear.spk, &all, &said, lang(), Instant::now(), None),
+                }
+            }
         }
         // No microphone: try again when it is time; a recording that ended, when it changes.
         if ear.mic.is_none() {
@@ -532,6 +542,10 @@ fn heard(cfg: &Cfg, ear: &mut Ear, hit: Hit) -> Option<Pause> {
         // Not by name: an answer to "shop or shop admin?", or nothing.
         Call::Sentence(rest) if !hit.named => {
             match crate::jobs::request(cfg, &rest, &all, &names, None, lang, false) {
+                // "Are you asking me to create a new project?" answered no, or with something
+                // else: the sentence held goes where it would have gone, word for word. Words
+                // without the name that were no answer go nowhere, as always.
+                Some(crate::jobs::Plan::Release { said, .. }) => routed(cfg, &mut ear.spk, &all, &said, lang, hit.ended, None),
                 Some(plan) => {
                     let line = crate::jobs::act(cfg, &plan, lang, None, &rest);
                     say(cfg, &mut ear.spk, lang, &line);
@@ -587,6 +601,15 @@ pub fn routed(cfg: &Cfg, spk: &mut Option<Speaker>, all: &[Member], words: &str,
     // "In the shop repo, why did the tests fail?": a question for a project nobody has open,
     // looked into in the background (jobs.rs). A place that is open goes on below.
     if let Some(plan) = crate::jobs::request(cfg, words, all, &wake, me, lang, true) {
+        if let crate::jobs::Plan::Release { said, also, .. } = &plan {
+            // The sentence held for "a new project?" goes on as it was (new_project.rs), and
+            // the words heard now, when they were no answer, go on after it.
+            routed(cfg, spk, all, said, lang, ended, me);
+            if *also {
+                routed(cfg, spk, all, words, lang, ended, me);
+            }
+            return;
+        }
         let line = crate::jobs::act(cfg, &plan, lang, me, words);
         say(cfg, spk, lang, &line);
         if let Some(at) = spk.as_ref().and_then(|s| s.first) {

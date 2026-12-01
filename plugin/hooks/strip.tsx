@@ -74,6 +74,9 @@ const RECAP = { ground: '#4a3f5e', color: '#ddd6ea' }
 // Under the pointer a segment gets a frame: its two edges, drawn in the fill until then,
 // turn the theme's neutral grey (pale on a dark theme, charcoal on a light one).
 const EDGE = 'inactive'
+// The ground of the sessions label: the theme's own grey behind a message the user typed,
+// neutral on a dark and a light terminal.
+const AROUND = 'userMessageBackground'
 // The recap's pane leaves by itself: with the next prompt, typed or spoken, once it has
 // been up a moment, and after a while whatever happens. Escape at an empty prompt closes it too.
 const PANE_REST_MS = 20_000
@@ -521,8 +524,22 @@ export const register: Register = on => {
     if (!now.on && !now.offByVoice && !sleeping) {
       return messages ?? next(e)
     }
-    // The other sessions, quietly: "3 sessions · shop needs you".
-    const around = others.segment ? <Text dimColor>{others.segment}</Text> : null
+    // The other sessions, at the left end of the row where the messages are: "3 sessions"
+    // and "shop needs you" as two segments of one group, shaped like the switches but on a
+    // neutral ground, so they sit beside the green and the purple without competing.
+    const halves = others.segment ? others.segment.split(' · ') : []
+    const around =
+      halves.length > 0 ? (
+        <Box paddingLeft={2} gap={1}>
+          {halves.map((half, i) => (
+            <Text key={`half${i}`} backgroundColor={AROUND} dimColor>
+              {` ${half} `}
+            </Text>
+          ))}
+        </Box>
+      ) : null
+    // The label keeps to the left and the switches to the right; alone, the switches stay right.
+    const ends = around ? 'space-between' : 'flex-end'
 
     // Off by voice: one dim label, and a click on it turns voice mode back on with someone
     // listening. Where the standby listens, the session is asleep and says how to wake it.
@@ -535,7 +552,7 @@ export const register: Register = on => {
       )
 
       return band(
-        <Box gap={2} width="100%" justifyContent="flex-end">
+        <Box gap={2} width="100%" justifyContent={ends}>
           {around}
           {fullscreen ? (
             <Button key="back" hotkey="v" label={sleeping ? 'Wake voice mode' : 'Voice mode on'} onPress={() => flip($, what, { ...OFF, on: true }, 'Voice mode on')}>
@@ -621,27 +638,29 @@ export const register: Register = on => {
     // The fullscreen layout passes a click on, so there the labels are buttons.
     if (fullscreen) {
       return band(
-        <Box gap={2} width="100%" justifyContent="flex-end">
+        <Box gap={2} width="100%" justifyContent={ends}>
           {around}
-          {compact ? (
-            <Button key="compact" onPress={() => flip($, 'standard', { ...now, compact: false }, 'Standard replies')}>
-              {compact}
-            </Button>
-          ) : null}
-          <Box gap={1}>
-            {level}
-            <Button key="mic" hotkey="m" label={mic.says} onPress={() => flip($, mic.what, { ...now, micOff: !now.micOff }, now.micOff ? 'Microphone on' : 'Microphone off')}>
-              {micText}
-            </Button>
-            <Button key="voice" hotkey="v" label={voice.says} onPress={() => flip($, voice.what, { ...now, muted: !now.muted }, now.muted ? 'Voice on' : 'Voice muted')}>
-              {voiceText}
-            </Button>
-            <Button key="recap" hotkey="r" label="Recap of the session" onPress={() => recapNow($, now)}>
-              {summary}
-            </Button>
-            <Button key="end" hotkey="e" label="End voice mode" onPress={() => flip($, 'off', OFF, 'Voice mode off')}>
-              {end}
-            </Button>
+          <Box gap={2}>
+            {compact ? (
+              <Button key="compact" onPress={() => flip($, 'standard', { ...now, compact: false }, 'Standard replies')}>
+                {compact}
+              </Button>
+            ) : null}
+            <Box gap={1}>
+              {level}
+              <Button key="mic" hotkey="m" label={mic.says} onPress={() => flip($, mic.what, { ...now, micOff: !now.micOff }, now.micOff ? 'Microphone on' : 'Microphone off')}>
+                {micText}
+              </Button>
+              <Button key="voice" hotkey="v" label={voice.says} onPress={() => flip($, voice.what, { ...now, muted: !now.muted }, now.muted ? 'Voice on' : 'Voice muted')}>
+                {voiceText}
+              </Button>
+              <Button key="recap" hotkey="r" label="Recap of the session" onPress={() => recapNow($, now)}>
+                {summary}
+              </Button>
+              <Button key="end" hotkey="e" label="End voice mode" onPress={() => flip($, 'off', OFF, 'Voice mode off')}>
+                {end}
+              </Button>
+            </Box>
           </Box>
         </Box>
       )
@@ -653,15 +672,17 @@ export const register: Register = on => {
     const sid = await $.session.id()
 
     return band(
-      <Box gap={2} width="100%" justifyContent="flex-end">
+      <Box gap={2} width="100%" justifyContent={ends}>
         {around}
-        {compact ? <Link href={`parley://switch/${sid}/standard`}>{compact}</Link> : null}
-        <Box gap={1}>
-          {level}
-          <Link href={`parley://switch/${sid}/${mic.what}`}>{micText}</Link>
-          <Link href={`parley://switch/${sid}/${voice.what}`}>{voiceText}</Link>
-          <Link href={`parley://switch/${sid}/recap`}>{summary}</Link>
-          <Link href={`parley://switch/${sid}/off`}>{end}</Link>
+        <Box gap={2}>
+          {compact ? <Link href={`parley://switch/${sid}/standard`}>{compact}</Link> : null}
+          <Box gap={1}>
+            {level}
+            <Link href={`parley://switch/${sid}/${mic.what}`}>{micText}</Link>
+            <Link href={`parley://switch/${sid}/${voice.what}`}>{voiceText}</Link>
+            <Link href={`parley://switch/${sid}/recap`}>{summary}</Link>
+            <Link href={`parley://switch/${sid}/off`}>{end}</Link>
+          </Box>
         </Box>
       </Box>
     )

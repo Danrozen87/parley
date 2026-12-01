@@ -278,17 +278,17 @@ fn a_check_in_never_quotes_a_step_that_was_held_back() {
 }
 
 /// The English pool of plain check-ins (src/checkin.rs): early, then the rest.
-const EARLY: [&str; 3] = ["Still working on it.", "Still on it, nothing to report yet.", "Working away, nothing new so far."];
+const EARLY: [&str; 3] = ["Still working on it.", "Still on it.", "Working on it, more soon."];
 const ENGLISH: [&str; 9] = [
     "Still working on it.",
-    "Still on it, nothing to report yet.",
-    "Working away, nothing new so far.",
+    "Still on it.",
+    "Working on it, more soon.",
     "Still going, this one takes a bit longer.",
     "Still at it, working my way through.",
-    "Taking a little while, but it's moving.",
-    "Sorry, this is a long one. Still on it.",
-    "Still here, still working through it.",
-    "This is taking a while. I haven't forgotten you.",
+    "It's moving along.",
+    "This is a longer one. Still on it.",
+    "Still here and working through it.",
+    "A big piece of work, this. Still going.",
 ];
 
 /// Every check-in in the session's record, in order.
@@ -382,7 +382,7 @@ fn the_plain_check_in_follows_how_long_the_work_has_run_in_the_users_language() 
     // The words were heard three minutes ago: it has been a long one.
     let companion = w.companion_for(SID, "testet är instabilt, ta reda på varför", "sv", Duration::from_secs(180));
     wait_for("the check-in", || checked_in(&w).len() == 1);
-    let long = ["Det här drar ut på tiden, men jag är kvar.", "Förlåt att det dröjer, jobbar fortfarande.", "Fortfarande här. Det är ett långt pass, det här."];
+    let long = ["Det här är ett längre pass. Jag är kvar.", "Jobbar vidare, det är en större bit.", "Fortfarande här och igång."];
     assert!(long.contains(&checked_in(&w)[0].as_str()), "{:?}", checked_in(&w));
     wait_for("the log", || w.log().contains("from the pool (long); checkin = fixed or no lane"));
     assert!(!w.read("lane.stdin").contains("<checkin>"), "checkin = fixed asks no model");

@@ -201,7 +201,29 @@ pub fn members() -> Vec<Member> {
             }
         }
     }
+    number_twins(&mut all, &crate::jobs::work_sessions());
     all
+}
+
+/// Two sessions open in one folder (a second terminal, or a background session of Claude
+/// Code there) would be said with the same name twice, "Shop finished. Shop finished.", and
+/// could not be told apart. The second and later get a number after the name: "shop 2".
+/// Work jobs' sessions (`work`) come last, so a session the user opened keeps the plain
+/// name; the rest go by id, which does not change while they are open.
+fn number_twins(all: &mut [Member], work: &[String]) {
+    let mut order: Vec<usize> = (0..all.len()).filter(|i| all[*i].live()).collect();
+    order.sort_by_key(|i| (crate::jobs::is_work(&all[*i].sid, work), all[*i].sid.clone()));
+    let mut seen: Vec<(String, usize)> = Vec::new();
+    for i in order {
+        let folder = all[i].cwd.trim().trim_end_matches(['/', '\\']).to_string();
+        match seen.iter_mut().find(|(cwd, _)| *cwd == folder) {
+            Some((_, n)) => {
+                *n += 1;
+                all[i].name = format!("{} {n}", all[i].name);
+            }
+            None => seen.push((folder, 1)),
+        }
+    }
 }
 
 /// The same, checked against Claude Code's own list: which are open, and which are busy.
@@ -232,8 +254,14 @@ pub fn members_checked(cfg: &Cfg) -> Vec<Member> {
 /// `agents.json` for a few seconds, since each call starts a process. None when there is no
 /// `claude`, or it did not answer.
 pub fn agents(cfg: &Cfg) -> Option<Vec<Value>> {
+    agents_within(cfg, AGENTS_TTL)
+}
+
+/// The same, asked again when what is kept is older than `ttl` (work.rs watches a session
+/// more closely than the fleet needs).
+pub fn agents_within(cfg: &Cfg, ttl: Duration) -> Option<Vec<Value>> {
     let cache = state_dir().join("agents.json");
-    let fresh = fs::metadata(&cache).and_then(|m| m.modified()).is_ok_and(|at| at.elapsed().is_ok_and(|age| age < AGENTS_TTL));
+    let fresh = fs::metadata(&cache).and_then(|m| m.modified()).is_ok_and(|at| at.elapsed().is_ok_and(|age| age < ttl));
     if fresh {
         if let Some(list) = read(&cache).and_then(|s| serde_json::from_str::<Vec<Value>>(&s).ok()) {
             return Some(list);
@@ -249,14 +277,22 @@ pub fn agents(cfg: &Cfg) -> Option<Vec<Value>> {
     let child = cmd.spawn().ok()?;
     let (ok, out, _) = crate::engines::collect(child, Duration::from_secs(4)).ok()?;
     let list: Vec<Value> = serde_json::from_slice(&out).ok().filter(|_| ok)?;
-    // Only what this module reads is kept: no names, no paths beyond the folder.
-    let kept: Vec<Value> =
-        list.iter().map(|a| json!({ "sessionId": a["sessionId"], "kind": a["kind"], "status": a["status"], "state": a["state"], "cwd": a["cwd"] })).collect();
+    // Only what this module and work.rs read is kept: no names, no paths beyond the folder.
+    let kept: Vec<Value> = list
+        .iter()
+        .map(|a| {
+            json!({ "id": a["id"], "sessionId": a["sessionId"], "kind": a["kind"], "status": a["status"], "state": a["state"],
+                    "waitingFor": a["waitingFor"], "cwd": a["cwd"] })
+        })
+        .collect();
     if let Ok(mut f) = crate::os::private_file(&cache, false) {
         use std::io::Write as _;
         let _ = f.write_all(Value::Array(kept.clone()).to_string().as_bytes());
     }
-    log(&format!("asked Claude Code for its sessions: {} in {} ms", kept.len(), began.elapsed().as_millis()));
+    // A work job's watcher asks every few seconds for hours: only the fleet's asking is noted.
+    if ttl >= AGENTS_TTL {
+        log(&format!("asked Claude Code for its sessions: {} in {} ms", kept.len(), began.elapsed().as_millis()));
+    }
     Some(kept)
 }
 
@@ -306,10 +342,14 @@ pub fn unprompted_slot() -> bool {
 }
 
 /// The user typed or spoke a prompt to this session: it is in front, and has been asked.
+/// Not the first prompt of a work job's background session, which parley gave it and the
+/// user is not in (work.rs); its hooks note it like any other when the plugin runs there.
 pub fn asked(st: &Session, how: &str) {
     let _ = fs::write(st.path("asked"), format!("{} {how}", now_ms()));
     st.note_pid();
-    set_front(&st.sid);
+    if !crate::jobs::just_started_work(&st.sid) {
+        set_front(&st.sid);
+    }
 }
 
 /// Claude answered: when, and the first words of what it said aloud.
@@ -607,7 +647,9 @@ pub fn answer(all: &[Member], ask: Ask, lang: Option<&str>) -> String {
 /// the sessions'.
 pub fn answer_with(all: &[Member], jobs: &[String], ask: Ask, lang: Option<&str>) -> String {
     let i = lang.and_then(|l| LANGS.iter().position(|x| *x == l)).unwrap_or(0);
-    let live: Vec<&Member> = all.iter().filter(|m| m.live()).collect();
+    // A work job's background session is said as the job, in `jobs`, and not twice.
+    let work = crate::jobs::work_sessions();
+    let live: Vec<&Member> = all.iter().filter(|m| m.live() && !crate::jobs::is_work(&m.sid, &work)).collect();
     if live.is_empty() && jobs.is_empty() {
         return t(lang, Msg::NoSession).to_string();
     }
@@ -650,7 +692,8 @@ pub fn facts(all: &[Member], ask: Ask) -> String {
             Ask::Running => "what is running",
         }
     );
-    for m in all.iter().filter(|m| m.live()) {
+    let work = crate::jobs::work_sessions();
+    for m in all.iter().filter(|m| m.live() && !crate::jobs::is_work(&m.sid, &work)) {
         let state = match m.state {
             State::Waiting(true) => "waiting for the user's yes to a permission",
             State::Waiting(false) => "waiting for the user's answer",
@@ -907,6 +950,8 @@ const ASLEEP: [&str; 5] = [
 ];
 const SESSIONS: [&str; 5] = ["sessions", "sessioner", "Sitzungen", "sessions", "sesiones"];
 const NEEDS_YOU: [&str; 5] = ["needs you", "behöver dig", "braucht dich", "t'attend", "te necesita"];
+/// A session that finished is news as well, but it is not waiting for anything.
+const FINISHED: [&str; 5] = ["finished", "är klar", "ist fertig", "a fini", "terminó"];
 
 /// `parley fleet line <session>`: what the strip draws for this session, as one JSON line:
 /// how many sessions are open, the one that needs the user, whether this one is in front,
@@ -923,7 +968,7 @@ pub fn line(sid: Option<&str>) -> i32 {
     let segment = if live.len() > 1 {
         let mut s = format!("{} {}", live.len(), SESSIONS[i]);
         if let Some(m) = needs {
-            s += &format!(" · {} {}", m.name, NEEDS_YOU[i]);
+            s += &format!(" · {} {}", m.name, if m.state == State::Finished { FINISHED[i] } else { NEEDS_YOU[i] });
         }
         s
     } else {
@@ -995,6 +1040,22 @@ mod tests {
         for none in ["run the tests in the shop folder", "tell me what failed", "in production, the cache is cold", "shopping list, milk"] {
             assert_eq!(found(none), None, "{none}");
         }
+    }
+
+    #[test]
+    fn two_sessions_in_one_folder_get_names_that_tell_them_apart_and_a_work_session_comes_last() {
+        let mut all = vec![
+            member("b-bg", "shop", State::Finished),
+            member("a-mine", "shop", State::Working),
+            member("c", "parley", State::Idle),
+            member("d-closed", "shop", State::Idle),
+        ];
+        all[3].alive = Some(false);
+        number_twins(&mut all, &["b-bg".to_string()]);
+        let names: Vec<&str> = all.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(names, ["shop 2", "shop", "parley", "shop"], "the work job's session is the second; a closed one is not counted");
+        assert_eq!(answer(&all[..3], Ask::Running, None).matches("Shop").count(), 2);
+        assert!(answer(&all[..3], Ask::Running, None).contains("Shop 2 finished."), "{}", answer(&all[..3], Ask::Running, None));
     }
 
     #[test]

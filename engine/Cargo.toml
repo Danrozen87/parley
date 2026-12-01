@@ -1,6 +1,6 @@
 [package]
 name = "parley"
-version = "2.9.2"
+version = "2.10.0"
 edition = "2021"
 license = "MIT"
 description = "Hands-free voice for Claude Code"

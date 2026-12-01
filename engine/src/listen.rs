@@ -393,6 +393,15 @@ impl Queue<'_> {
         last
     }
 
+    /// Take one message out, to go on its own. False when it is not held here.
+    fn remove(&mut self, text: &str) -> bool {
+        let Some(i) = self.items.iter().position(|t| t == text) else { return false };
+        self.items.remove(i);
+        crate::pending::remove_text(self.st, text);
+        self.mark();
+        true
+    }
+
     /// Dropped without being delivered: nothing of it is pending any more.
     fn drop_all(&mut self) {
         for text in std::mem::take(&mut self.items) {
@@ -484,6 +493,31 @@ pub fn as_prompt(st: &Session, said: &str) -> bool {
     let _ = fs::remove_file(st.path("inbox"));
     log("the strip did not take the user's words in time: delivered as hook feedback");
     false
+}
+
+/// Shorter than this, an utterance says too little for its language to be told.
+const SHORT_MS: usize = 1500;
+
+/// The language of a longer utterance, kept with the two before it (`<session>.langs`).
+fn note_lang(st: &Session, lang: &str) {
+    let mut last: Vec<String> = fs::read_to_string(st.path("langs")).unwrap_or_default().split_whitespace().map(str::to_string).collect();
+    last.push(lang.to_string());
+    let from = last.len().saturating_sub(3);
+    let _ = fs::write(st.path("langs"), last[from..].join(" "));
+}
+
+/// Is a word of this written in letters none of parley's five languages use (Hangul,
+/// Cyrillic, Arabic, ...)? The live recogniser sometimes ends with an empty answer and no
+/// language, and then the script of the words it had so far is the only sign.
+fn other_script(text: &str) -> bool {
+    text.chars().any(|c| c.is_alphabetic() && c as u32 > 0x024F)
+}
+
+/// The language most of the last three longer utterances were in; the newest when they differ.
+fn usual_lang(st: &Session) -> Option<&'static str> {
+    let last: Vec<&'static str> = fs::read_to_string(st.path("langs")).unwrap_or_default().split_whitespace().filter_map(text::lang2).collect();
+    let newest = *last.last()?;
+    last.iter().copied().find(|l| last.iter().filter(|o| *o == l).count() >= 2).or(Some(newest))
 }
 
 fn deliver(st: &Session, cfg: &Cfg, lead: Lead, said: &str, held: &[String], job: &live::Job) -> i32 {
@@ -761,6 +795,10 @@ pub fn converse(st: &Session, cfg: &Cfg, mode: Mode, say: Option<String>, brief:
     // from here too, so a floor stays open while the user keeps talking to it.
     let mut spoke_to_us = Instant::now();
     let mut queue = Queue { st, items: Vec::new() };
+    // A sentence held for "a new project?" and let go when the words heard after it were no
+    // answer: in `queue`, so that it travels with those words if they go to Claude, and sent
+    // on its own once the room is quiet if they did not (new_project.rs).
+    let mut released: Option<String> = None;
     // Sentences in a row that were not for parley. After two, the room is a television or a
     // meeting, and the tick stays quiet until somebody speaks to parley again.
     let mut strangers = 0u32;
@@ -865,6 +903,24 @@ pub fn converse(st: &Session, cfg: &Cfg, mode: Mode, say: Option<String>, brief:
                 queue.take();
                 return 0;
             }
+            // "Are you asking me to create a new project?" had no answer: the sentence it held
+            // goes to Claude as it would have, word for word (new_project.rs).
+            if let Some((_, rest, _)) = (!ears.vad.talking()).then(|| crate::new_project::expired(Some(&st.sid))).flatten() {
+                let working = mode == Mode::Work || st.working();
+                let lead = if working { Lead::Steer } else { Lead::Turn };
+                let held = queue.take();
+                let code = deliver(st, cfg, lead, &rest, &held, &live::Job { st, lang, said: "", prev: None, transcript, receipt: None });
+                return landed(cfg, &mut ears, false, code);
+            }
+            // A sentence let go after words that were no answer, which did not take it along:
+            // it goes on now, as it would have.
+            if let Some(text) = released.take_if(|_| !ears.vad.talking()).filter(|t| queue.remove(t)) {
+                let working = mode == Mode::Work || st.working();
+                let lead = if working { Lead::Steer } else { Lead::Turn };
+                let held = queue.take();
+                let code = deliver(st, cfg, lead, &text, &held, &live::Job { st, lang, said: "", prev: None, transcript, receipt: None });
+                return landed(cfg, &mut ears, false, code);
+            }
             // Words another session's listener left for this one (fleet.rs).
             if let Some(words) = crate::fleet::take_steer(st) {
                 let working = mode == Mode::Work || st.working();
@@ -946,14 +1002,26 @@ pub fn converse(st: &Session, cfg: &Cfg, mode: Mode, say: Option<String>, brief:
         };
         let frame = match got {
             Got::Frame(f) => f,
-            Got::Closed if queue.items.is_empty() && pending.is_empty() && !matches!(window, Some((Open::Asked(_), _))) => return 0,
+            Got::Closed
+                if queue.items.is_empty() && pending.is_empty() && !matches!(window, Some((Open::Asked(_), _))) && !crate::new_project::held_for(&st.sid) =>
+            {
+                return 0
+            }
             Got::Closed => {
                 // The input ended (only a recording does), but something is still held, asked or awaited.
                 ears.mic = None;
                 ended = true;
                 continue;
             }
-            Got::Timeout if ended && queue.items.is_empty() && pending.is_empty() && !matches!(window, Some((Open::Asked(_), _))) => return 0,
+            Got::Timeout
+                if ended
+                    && queue.items.is_empty()
+                    && pending.is_empty()
+                    && !matches!(window, Some((Open::Asked(_), _)))
+                    && !crate::new_project::held_for(&st.sid) =>
+            {
+                return 0
+            }
             Got::Timeout => {
                 // No audio for two seconds: the device went away (unplugged, Bluetooth
                 // dropped). Take whatever the default is now, a few times, then give up.
@@ -1049,6 +1117,40 @@ pub fn converse(st: &Session, cfg: &Cfg, mode: Mode, say: Option<String>, brief:
         stt_failures = 0;
         // What was said never goes to the log; only that something was (the record is record.rs).
         log(&format!("heard {} ms of speech via {} in {} ms", pcm.len() / 16, heard.engine, began.elapsed().as_millis()));
+        // A word or two is too little to tell a language by: a "yes" comes back as
+        // Portuguese, a hum as Russian. When a short utterance is heard as a language parley
+        // does not speak, it is transcribed again in the language of the last longer ones.
+        let mut heard = heard;
+        let short = pcm.len() / 16 < SHORT_MS || heard.text.split_whitespace().count() <= 2;
+        if cfg.fixed_lang().is_none() && !was_deaf {
+            let strange = heard.lang.is_none() && (engines::stranger() || other_script(&heard.text)) && !heard.text.trim().is_empty();
+            let usual = usual_lang(st);
+            if short && strange {
+                let usual = usual.or(lang).unwrap_or("en");
+                if let Ok(again) = engines::transcribe(&cfg.with("lang", usual), &pcm) {
+                    log(&format!("a short utterance was heard as another language: transcribed again as {usual}"));
+                    heard = engines::Heard { lang: Some(usual), ..again };
+                }
+            }
+            // A short one still in another alphabet: it is not passed on as it stands. Parley
+            // says it did not catch it, and the user says it again. A longer sentence is let
+            // through as heard, whatever its letters: someone who speaks another language as
+            // well as one of parley's is never shut out. So is anything from someone who has
+            // spoken no language parley knows in this session (no usual one yet), and a
+            // sentence in a neighbouring language in the same letters: Swedish is often named
+            // Norwegian, and its words are still right.
+            let still = other_script(&heard.text);
+            if short && still && usual.is_some() {
+                log("what was said came back in a language the user has not been speaking: asked to say it again");
+                ears.say(st, cfg, usual, Msg::NotCaught);
+                continue;
+            }
+            if !short {
+                if let Some(l) = heard.lang {
+                    note_lang(st, l);
+                }
+            }
+        }
         if cfg.fixed_lang().is_none() {
             if let Some(l) = heard.lang {
                 lang = Some(l);
@@ -1080,6 +1182,41 @@ pub fn converse(st: &Session, cfg: &Cfg, mode: Mode, say: Option<String>, brief:
             continue;
         }
         let mut row = Said { st, cfg, text: said.clone(), route: "" };
+
+        // 0. The answer to a question about a new project that this listener asked (or the
+        // standby): it comes before every other reading, so that "that was for you" is a no to
+        // "are you asking me to create a new project?" and not a call to recover something.
+        if crate::new_project::asked_here(&st.sid) && crate::jobs::wanted(cfg) {
+            let plan = crate::new_project::pending(&said, &wake_words, Some(&st.sid));
+            if let Some(crate::jobs::Plan::Release { rest, also: true, .. }) = &plan {
+                // What was just said was no answer: the sentence held travels with it, or goes
+                // on its own once the room is quiet (`released`), and it goes on below as usual.
+                queue.push(rest.clone());
+                released = Some(rest.clone());
+            } else if let Some(plan) = plan {
+                (strangers, checks.0) = (0, 0);
+                spoke_to_us = Instant::now();
+                row.route = ""; // kept by jobs.rs, with where it went
+                if let crate::jobs::Plan::Release { rest, .. } = &plan {
+                    // The sentence held goes to Claude as it would have, word for word.
+                    let working = mode == Mode::Work || st.working();
+                    let lead = if working { Lead::Steer } else { Lead::Turn };
+                    let held = queue.take();
+                    let code = deliver(st, cfg, lead, rest, &held, &live::Job { st, lang, said: "", prev: None, transcript, receipt: None });
+                    return landed(cfg, &mut ears, false, code);
+                }
+                let line = crate::jobs::act(cfg, &plan, lang, Some(st), &said);
+                if crate::surface::muted(st) {
+                    ears.chime(cfg, Chime::Heard);
+                } else {
+                    speak_line(st, cfg, &mut ears, lang, &line);
+                }
+                if plan.asks() {
+                    armed_until = Instant::now() + Duration::from_secs(8);
+                }
+                continue;
+            }
+        }
 
         // 1. A short answer to something parley just said.
         if let Some((open, until)) = window.take() {
@@ -1439,10 +1576,24 @@ pub fn converse(st: &Session, cfg: &Cfg, mode: Mode, say: Option<String>, brief:
         let by_name = route::named(&said, &wake_words);
         if to_us && command.is_none() && (by_name || crate::jobs::awaiting()) && crate::jobs::wanted(cfg) {
             let all = crate::fleet::members();
-            if let Some(plan) = crate::jobs::request(cfg, &said, &all, &wake_words, Some(st), lang, by_name) {
+            let mut plan = crate::jobs::request(cfg, &said, &all, &wake_words, Some(st), lang, by_name);
+            if let Some(crate::jobs::Plan::Release { rest, also: true, .. }) = &plan {
+                // As in 0. above: the sentence held travels with these words, read afresh.
+                queue.push(rest.clone());
+                released = Some(rest.clone());
+                plan = crate::jobs::request(cfg, &said, &all, &wake_words, Some(st), lang, by_name);
+            }
+            if let Some(plan) = plan {
                 (strangers, checks.0) = (0, 0);
                 spoke_to_us = Instant::now();
                 row.route = ""; // kept by jobs.rs, with where it went
+                if let crate::jobs::Plan::Release { rest, .. } = &plan {
+                    let working = mode == Mode::Work || st.working();
+                    let lead = if working { Lead::Steer } else { Lead::Turn };
+                    let held = queue.take();
+                    let code = deliver(st, cfg, lead, rest, &held, &live::Job { st, lang, said: "", prev: None, transcript, receipt: None });
+                    return landed(cfg, &mut ears, false, code);
+                }
                 let line = crate::jobs::act(cfg, &plan, lang, Some(st), &said);
                 if crate::surface::muted(st) {
                     ears.chime(cfg, Chime::Heard);
@@ -1762,6 +1913,16 @@ fn mic_failed(st: &Session, cfg: &Cfg, spk: &mut Option<Speaker>, lang: Option<&
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn words_in_another_alphabet_are_told_from_the_five_languages() {
+        for other in ["음.", "네.", "Угу.", "إيه."] {
+            assert!(other_script(other), "{other}");
+        }
+        for ours in ["Yes.", "Ja, precis.", "Größer", "Ça va", "¿Qué?", "Mhm", "42"] {
+            assert!(!other_script(ours), "{ours}");
+        }
+    }
 
     #[test]
     fn the_message_claude_wakes_to_carries_the_words_and_the_rule() {

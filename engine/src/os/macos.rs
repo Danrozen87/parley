@@ -1,8 +1,9 @@
-//! macOS: the Keychain, `say`, and where Homebrew puts programs.
+//! macOS: the Keychain, `say`, where Homebrew puts programs, and a terminal tab opened by
+//! AppleScript.
 
 use super::{voice, Keystore, LocalVoice};
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -79,4 +80,48 @@ pub fn release() -> String {
 pub fn link_handler() -> Option<String> {
     let app = super::home().join(".local/share/parley/Parley.app");
     app.join("Contents/MacOS/Parley").is_file().then(|| app.display().to_string())
+}
+
+/// Terminal.app: a new window that runs the command (`do script`). A tab of its own would
+/// need System Events and the accessibility permission; a window needs only Terminal.
+const TERMINAL: &[&str] = &["on run argv", "tell application \"Terminal\"", "activate", "do script (item 1 of argv)", "end tell", "end run"];
+/// iTerm2: a new tab in its front window, or a first window.
+const ITERM: &[&str] = &[
+    "on run argv",
+    "tell application \"iTerm\"",
+    "activate",
+    "if (count of windows) = 0 then",
+    "create window with default profile",
+    "else",
+    "tell current window to create tab with default profile",
+    "end if",
+    "tell current session of current window to write text (item 1 of argv)",
+    "end tell",
+    "end run",
+];
+
+/// See `open_terminal` in mod.rs. The command line reaches AppleScript as an argument, never
+/// inside the script's text, so nothing in it can change the script.
+pub fn open_terminal(choice: &str, program: &Path, args: &[&str]) -> Result<&'static str, super::OpenError> {
+    use super::OpenError::Failed;
+    let iterm = match choice.trim().to_lowercase().as_str() {
+        "iterm" | "iterm2" => true,
+        "terminal" => false,
+        _ => std::env::var("TERM_PROGRAM").is_ok_and(|t| t == "iTerm.app"),
+    };
+    let line = std::iter::once(program.display().to_string()).chain(args.iter().map(|a| a.to_string())).map(|w| super::sh_quote(&w)).collect::<Vec<_>>();
+    let exe = super::which("osascript").ok_or_else(|| Failed("osascript was not found".to_string()))?;
+    let mut cmd = std::process::Command::new(exe);
+    for statement in if iterm { ITERM } else { TERMINAL } {
+        cmd.args(["-e", statement]);
+    }
+    cmd.arg(line.join(" ")).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+    let child = cmd.spawn().map_err(|e| Failed(format!("osascript: {e}")))?;
+    let (ok, _, err) = crate::engines::collect(child, Duration::from_secs(20)).map_err(Failed)?;
+    let app = if iterm { "iTerm2" } else { "Terminal" };
+    if ok {
+        Ok(app)
+    } else {
+        Err(Failed(format!("{app}: {}", err.trim())))
+    }
 }

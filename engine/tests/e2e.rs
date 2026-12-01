@@ -1763,3 +1763,68 @@ fn with_trace_on_the_log_says_when_each_hook_began_and_how_it_ended() {
     w.hook(serde_json::json!({ "session_id": SID, "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {} }));
     assert!(!w.log().contains("trace:"), "{}", w.log());
 }
+
+/// A short answer heard as a language parley does not speak ("yes" as Portuguese) is asked
+/// for again in the language of the last longer sentence, and that is what reaches Claude.
+#[test]
+fn words_that_stay_in_another_alphabet_are_not_passed_on_and_the_user_is_asked_again() {
+    let mock = Mock::start(
+        vec![pcm(100)],
+        vec![
+            (200, r#"{"language_code":"swe","text":"Claude, kör testerna en gång till"}"#),
+            (200, r#"{"language_code":"kor","text":"네."}"#),
+            (200, r#"{"language_code":"swe","text":"네."}"#),
+        ],
+    );
+    let w = World::new(Some(&mock), "", &audio(&[Quiet(400), Talk(2500), Quiet(1500)]));
+    w.turn_on(SID);
+    let first = w.stop("🔊 Klart. Vad nu?");
+    assert!(first.stderr.contains("kör testerna"), "{}", first.stderr);
+    let second = w.stop("🔊 Ska jag köra dem?");
+    assert!(!second.stderr.contains("네"), "{}", second.stderr);
+    assert_eq!(mock.spoken().last().unwrap(), "Förlåt, det där uppfattade jag inte.");
+    assert!(w.log().contains("asked to say it again"));
+}
+
+/// A longer sentence in another alphabet is passed on as heard, after any number of
+/// sentences in one of parley's languages: someone who speaks two languages is never shut out.
+#[test]
+fn a_longer_sentence_in_another_alphabet_is_passed_on_as_heard() {
+    let mock = Mock::start(
+        vec![pcm(100)],
+        vec![
+            (200, r#"{"language_code":"swe","text":"Claude, kör testerna en gång till"}"#),
+            (200, r#"{"language_code":"rus","text":"Запусти тесты ещё раз и скажи, что упало."}"#),
+        ],
+    );
+    let w = World::new(Some(&mock), "", &audio(&[Quiet(400), Talk(2500), Quiet(1500)]));
+    w.turn_on(SID);
+    let first = w.stop("🔊 Klart. Vad nu?");
+    assert!(first.stderr.contains("kör testerna"), "{}", first.stderr);
+    let second = w.stop("🔊 Ska jag köra dem?");
+    assert!(second.stderr.contains("Запусти тесты ещё раз"), "{}", second.stderr);
+    assert_eq!(mock.stt().len(), 2, "transcribed once");
+    assert!(!w.log().contains("asked to say it again"));
+}
+
+#[test]
+fn a_short_utterance_heard_as_a_stranger_language_is_transcribed_again_in_the_usual_one() {
+    let mock = Mock::start(
+        vec![pcm(100)],
+        vec![
+            (200, r#"{"language_code":"swe","text":"Claude, kör testerna en gång till"}"#),
+            (200, r#"{"language_code":"por","text":"Isso."}"#),
+            (200, r#"{"language_code":"swe","text":"Ja."}"#),
+        ],
+    );
+    let w = World::new(Some(&mock), "", &audio(&[Quiet(400), Talk(2500), Quiet(1500)]));
+    w.turn_on(SID);
+    let first = w.stop("🔊 Klart. Vad nu?");
+    assert!(first.stderr.contains("kör testerna"), "{}", first.stderr);
+    let second = w.stop("🔊 Ska jag köra dem?");
+    assert!(second.stderr.contains("Ja.") && !second.stderr.contains("Isso"), "{}", second.stderr);
+    let stt = mock.stt();
+    assert_eq!(stt.len(), 3, "the short one was sent twice");
+    assert!(stt[1].field("language_code").is_none());
+    assert_eq!(stt[2].field("language_code").unwrap(), b"sv");
+}

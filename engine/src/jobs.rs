@@ -13,12 +13,14 @@
 //! leaves out the user's, the project's and the local settings, so no allow rule in them
 //! can widen that, and keeps the file tools inside the folder. No permission is bypassed,
 //! no worktree is made, nothing can be committed or pushed. A request to change something
-//! there is not started at all: parley says plainly that it can only look and report.
+//! there is not started as a question: parley says plainly that it can only look and report,
+//! or, with work jobs on, starts it as work (below, and work.rs).
 //!
 //! Which folders: those in Claude Code's own list of projects (`~/.claude.json`), and only
 //! when Claude Code trusts them (its trust prompt accepted for the folder, or a folder
 //! above it, but within a git repository no higher than its root, as Claude Code itself
-//! decides). Parley never writes trust. A name that is not there, or that two folders share,
+//! decides), and the folders parley itself made in `projects_dir` for new projects (work.rs).
+//! Parley never writes trust. A name that is not there, or that two folders share,
 //! is asked back about; nothing is guessed. A folder with a session open is that session's
 //! (fleet.rs, `target`), and a folder inside the session in front is that session's too.
 //!
@@ -35,17 +37,27 @@
 //!
 //! One job at a time. The request goes to `claude` on stdin; its command line holds only
 //! parley's own fixed text, and the log never the words, the project or the answer.
+//!
+//! Work jobs: with `work_jobs = on`, a request to change something there ("in the shop
+//! project, add a dark mode"), or to start a new project ("start a new project called
+//! recipes and set up ..."), is started as a background session of Claude Code instead of
+//! being declined. This file reads the words and keeps the records; work.rs starts the
+//! session, watches it, opens it in a terminal and stops it. Whether a sentence asks a
+//! question or asks for a change is the lane's reading (`<start>`); the rules are a first
+//! pass that knows only a request that opens with a verb of change ("fix", "lägg till"),
+//! and anything they cannot place is a question, which can only look.
 
 use crate::cfg::{log, state_dir, t, Cfg, Msg, LANGS};
 use crate::engines::{self, Spoke};
 use crate::fleet::{self, Ask, Member, Voice};
 use crate::hooks::{self, Lock, Session, VOICE};
 use crate::lane::{self, Start};
+use crate::new_project::{self, Draft, Read as NewRead};
 use crate::record::{self, now_ms};
 use crate::route::{addressed, distance};
 use crate::standby::capital;
 use crate::text::{self, fold};
-use crate::{live, side};
+use crate::{live, side, work};
 use serde_json::{json, Value};
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -62,18 +74,23 @@ pub const REFUSED: &str = "Bash,Edit,Write,NotebookEdit";
 /// never read as a request for a project nobody has open.
 const PROJECT_WORDS: &[&str] = &["project", "repo", "repository", "projektet", "repot", "projekt", "projet", "proyecto"];
 /// Words that stand where a name would and are none ("this project", "det här projektet").
-const NOT_A_NAME: &[&str] = &[
+pub const NOT_A_NAME: &[&str] = &[
     "this", "that", "our", "your", "same", "current", "other", "det", "detta", "har", "denna", "samma", "andra", "vart", "dieses", "diesem", "unser",
     "unserem", "ce", "cet", "cette", "notre", "meme", "este", "esta", "ese", "nuestro", "mismo",
 ];
 /// How long "shop or shop admin?" waits for its answer.
-const ASK_FOR: Duration = Duration::from_secs(20);
+pub const ASK_FOR: Duration = Duration::from_secs(20);
 /// A finished job is forgotten after this.
 const KEEP_MS: u64 = 24 * 3600 * 1000;
 
 /// Are question jobs on, and is there a `claude` to run them with?
 pub fn wanted(cfg: &Cfg) -> bool {
     cfg.on("jobs") && engines::which(cfg.get("claude_cmd")).is_some()
+}
+
+/// May a request for a change start work there (work.rs)? Off unless the config says so.
+pub fn work_on(cfg: &Cfg) -> bool {
+    cfg.on("work_jobs")
 }
 
 // ───────────────────────── the projects ─────────────────────────
@@ -86,8 +103,18 @@ pub struct Project {
     /// The folder's own name alone.
     bare: String,
     pub trusted: bool,
+    /// Made by parley under `projects_dir` (work.rs): work may start there without trust.
+    pub made: bool,
     /// When Claude Code last started there (ms since the epoch).
     last: u64,
+}
+
+impl Project {
+    /// A folder parley made, by the name it was given (work.rs).
+    pub fn made(cwd: &Path) -> Project {
+        let bare = fleet::short_name(&cwd.display().to_string());
+        Project { cwd: cwd.display().to_string(), name: bare.clone(), bare, trusted: false, made: true, last: now_ms() }
+    }
 }
 
 /// Claude Code's own settings file, which lists the folders it has been used in.
@@ -98,10 +125,18 @@ fn claude_json() -> PathBuf {
         .unwrap_or_else(|| crate::cfg::home().join(".claude.json"))
 }
 
-/// Every folder Claude Code knows that is still there, most recently used first. Only the
-/// list's keys and two of its fields are read; nothing of it is kept.
+/// Every folder Claude Code knows that is still there, most recently used first, and the
+/// folders parley made under `projects_dir` (work.rs). Only the list's keys and two of its
+/// fields are read; nothing of it is kept.
 pub fn projects() -> Vec<Project> {
-    fs::read_to_string(claude_json()).map(|s| parse_projects(&s)).unwrap_or_default()
+    let mut all = fs::read_to_string(claude_json()).map(|s| parse_projects(&s)).unwrap_or_default();
+    for made in new_project::made(&Cfg::load()) {
+        match all.iter_mut().find(|p| same_dir(&p.cwd, &made.display().to_string())) {
+            Some(p) => p.made = true,
+            None => all.push(Project::made(&made)),
+        }
+    }
+    all
 }
 
 fn parse_projects(json: &str) -> Vec<Project> {
@@ -113,7 +148,8 @@ fn parse_projects(json: &str) -> Vec<Project> {
         .filter(|(cwd, _)| !cwd.replace('\\', "/").contains("/.claude/worktrees/") && Path::new(cwd).is_dir())
         .map(|(cwd, e)| {
             let bare = fleet::short_name(cwd);
-            Project { name: bare.clone(), bare, trusted: trusted(Path::new(cwd), &accepted), last: e["lastStartTime"].as_u64().unwrap_or(0), cwd: cwd.clone() }
+            let last = e["lastStartTime"].as_u64().unwrap_or(0);
+            Project { name: bare.clone(), bare, trusted: trusted(Path::new(cwd), &accepted), made: false, last, cwd: cwd.clone() }
         })
         .collect();
     // Two folders with the same name: the parent folder's name goes in front, as for sessions.
@@ -143,7 +179,7 @@ fn trusted(dir: &Path, accepted: &impl Fn(&Path) -> bool) -> bool {
     false
 }
 
-fn same_dir(a: &str, b: &str) -> bool {
+pub fn same_dir(a: &str, b: &str) -> bool {
     let norm = |s: &str| s.trim().trim_end_matches(['/', '\\']).to_string();
     !a.trim().is_empty() && norm(a) == norm(b)
 }
@@ -159,14 +195,33 @@ pub enum Plan {
     LookOnly { name: String, line: Option<String> },
     /// A project by a name Claude Code does not know.
     Unknown { name: String, line: Option<String> },
-    /// Two folders answer to the name: asked back, and the next answer picks one.
-    Which { projects: Vec<Project>, request: String },
+    /// Two folders answer to the name: asked back, and the next answer picks one. `change`:
+    /// the request asks for a change there.
+    Which { projects: Vec<Project>, request: String, change: bool },
+    /// Do `request` there, in a background session (work.rs). Only with work jobs on.
+    Work { project: Project, request: String, line: Option<String> },
+    /// A new project, from what is known of it so far (new_project.rs): the next question,
+    /// or the folder made and the work started.
+    New { draft: Draft, line: Option<String> },
+    /// It speaks of a new project but may not ask for one: "Are you asking me to create a
+    /// new project?", with the sentence held until the answer (new_project.rs).
+    Doubt(Draft),
+    /// The answer to a question about a new project (new_project.rs).
+    Answer(Value, String),
+    /// A no to that question, or no answer: the sentence held goes where it would have gone,
+    /// word for word. `said` as it was given here, `rest` without the name. `also`: what was
+    /// heard now was no answer, and goes on where it would have gone as well.
+    Release { said: String, rest: String, also: bool },
+    /// "Open shop": a terminal on a work job's session.
+    Open(Job),
+    /// "Stop the shop job".
+    Stop(Job),
 }
 
 impl Plan {
     /// Does what is said back ask the user something?
     pub fn asks(&self) -> bool {
-        matches!(self, Plan::Which { .. })
+        matches!(self, Plan::Which { .. } | Plan::Doubt(_)) || (matches!(self, Plan::New { .. } | Plan::Answer(..)) && new_project::asking())
     }
 }
 
@@ -197,6 +252,146 @@ fn by_rules(said: &str, wake: &[String], projects: &[Project]) -> Option<(Found,
         }
         (words.len() <= 2 && !words.iter().any(|w| NOT_A_NAME.contains(w))).then(|| Found::Unknown(words.join(" ")))
     })
+}
+
+/// Words a request for a change may open with, before its verb.
+const POLITE: &[&str] = &[
+    "please",
+    "can you",
+    "could you",
+    "would you",
+    "go ahead and",
+    "snalla",
+    "kan du",
+    "skulle du kunna",
+    "bitte",
+    "kannst du",
+    "konntest du",
+    "s il te plait",
+    "peux tu",
+    "pourrais tu",
+    "por favor",
+    "puedes",
+    "podrias",
+];
+/// Verbs a request for a change opens with, in the five languages, folded. The rules' first
+/// reading only: what they do not know is a question, and the lane's word decides.
+const CHANGE: &[&str] = &[
+    "fix",
+    "add",
+    "create",
+    "write",
+    "implement",
+    "build",
+    "make",
+    "set up",
+    "setup",
+    "refactor",
+    "rename",
+    "update",
+    "upgrade",
+    "change",
+    "remove",
+    "delete",
+    "bump",
+    "install",
+    "commit",
+    "push",
+    "migrate",
+    "scaffold",
+    "generate",
+    "move",
+    "replace",
+    "rewrite",
+    "convert",
+    "clean up",
+    "fixa",
+    "lagg till",
+    "skapa",
+    "skriv",
+    "bygg",
+    "gor",
+    "satt upp",
+    "andra",
+    "ta bort",
+    "uppdatera",
+    "byt",
+    // After "kan du", "peux-tu", "puedes": the infinitive.
+    "lagga till",
+    "skriva",
+    "bygga",
+    "gora",
+    "satta upp",
+    "byta",
+    "ajouter",
+    "corriger",
+    "creer",
+    "ecrire",
+    "supprimer",
+    "anadir",
+    "agregar",
+    "arreglar",
+    "crear",
+    "escribir",
+    "cambiar",
+    "eliminar",
+    "installera",
+    "flytta",
+    "behebe",
+    "repariere",
+    "fuge",
+    "erstelle",
+    "schreibe",
+    "schreib",
+    "baue",
+    "bau",
+    "mach",
+    "richte",
+    "andere",
+    "entferne",
+    "losche",
+    "aktualisiere",
+    "installiere",
+    "corrige",
+    "ajoute",
+    "cree",
+    "ecris",
+    "construis",
+    "fais",
+    "mets",
+    "supprime",
+    "installe",
+    "arregla",
+    "anade",
+    "agrega",
+    "crea",
+    "escribe",
+    "construye",
+    "haz",
+    "configura",
+    "cambia",
+    "elimina",
+    "borra",
+    "actualiza",
+    "instala",
+];
+
+/// Does `words` (folded) open with `phrase`? How many words it takes, if so.
+pub fn opens(words: &[&str], phrase: &str) -> Option<usize> {
+    let p: Vec<&str> = phrase.split(' ').collect();
+    (words.len() >= p.len() && words[..p.len()] == p[..]).then_some(p.len())
+}
+
+/// Does a request ask for something to be changed, by rule: does it open with a verb of
+/// change, perhaps after "please" or "can you" ("fix the lint errors", "kan du lägga till
+/// ...")? "Check why the tests failed" does not.
+pub fn asks_change(request: &str) -> bool {
+    let folded = fold(request);
+    let mut words: Vec<&str> = folded.split(' ').filter(|w| !w.is_empty()).collect();
+    while let Some(n) = POLITE.iter().find_map(|p| opens(&words, p)) {
+        words.drain(..n);
+    }
+    CHANGE.iter().any(|v| opens(&words, v).is_some())
 }
 
 /// Does the sentence (folded) call something a project or a repo in so many words: one of
@@ -241,22 +436,47 @@ fn inside_a_session(name: &str, all: &[Member], me: Option<&Session>) -> bool {
 
 /// Words said to Claude by name, read as a request for a project nobody has open: a plan,
 /// or None for anything else, which then goes where it always did. `named` is false for an
-/// utterance without the name, which can only answer "shop or shop admin?".
+/// utterance without the name, which can only answer a question asked here ("shop or shop
+/// admin?", and the questions about a new project in new_project.rs).
 pub fn request(cfg: &Cfg, said: &str, all: &[Member], wake: &[String], me: Option<&Session>, lang: Option<&str>, named: bool) -> Option<Plan> {
     if !wanted(cfg) {
         return None;
+    }
+    // A sentence held for "a new project?" and sent on: it goes where it would have gone.
+    if new_project::released(said) {
+        return None;
+    }
+    if let Some(plan) = new_project::pending(said, wake, me.map(|s| s.sid.as_str())) {
+        return Some(plan);
     }
     if let Some(plan) = answered(said, wake) {
         return Some(plan);
     }
     let heard = addressed(said, wake).unwrap_or_else(|| said.to_string());
     let folded = fold(&heard);
+    let work = work_on(cfg);
+    // What the rules make of a new project: plainly asked for, perhaps asked for (then the
+    // lane's reading, and else a question back), or only spoken of. With work jobs off, none
+    // of it: the words go where they always went.
+    let (mut doubtful, mut passing) = (None, false);
+    if named {
+        // "Open shop", "stop the recipes job": a work job, by its project's name (work.rs).
+        if let Some(plan) = work::command(&heard) {
+            return Some(plan);
+        }
+        match new_project::read(&heard) {
+            NewRead::Clear(draft) if work => return Some(Plan::New { draft, line: None }),
+            NewRead::Unclear(draft) if work => doubtful = Some(draft),
+            NewRead::Passing => passing = true,
+            _ => {}
+        }
+    }
     if !named || !says_project(&folded) || fleet::target(said, all, wake, me.map(|s| s.sid.as_str())).is_some() {
         return None;
     }
     let open: Vec<&Member> = all.iter().filter(|m| m.live()).collect();
     let projects: Vec<Project> = projects().into_iter().filter(|p| !open.iter().any(|m| same_dir(&m.cwd, &p.cwd))).collect();
-    if projects.is_empty() {
+    if projects.is_empty() && !work {
         return None;
     }
     let rules = by_rules(said, wake, &projects);
@@ -264,30 +484,65 @@ pub fn request(cfg: &Cfg, said: &str, all: &[Member], wake: &[String], me: Optio
         let budget = Duration::from_millis(cfg.num("lane_budget_ms", 200.0, 5000.0).min(1200.0) as u64);
         let names: Vec<String> = projects.iter().take(150).map(|p| p.name.clone()).collect();
         let open: Vec<String> = open.iter().map(|m| m.name.clone()).collect();
-        crate::standby::lane_session(all, me).and_then(|st| lane::start(&st, &open, &names, &heard, lang, budget))
+        crate::standby::lane_session(all, me).and_then(|st| lane::start(&st, &open, &names, &heard, lang, work, budget))
     } else {
         None
     };
     // A project the lane picked is taken only when the sentence names it.
     let named_project = |name: &str| projects.iter().find(|p| fold(&p.name) == fold(name) && named_in(&folded, &p.name)).cloned();
+    // A request for a change: work, when that is on; otherwise said to be out of reach.
+    let change = |project: Project, request: String, line: Option<String>| {
+        if work {
+            Plan::Work { project, request, line }
+        } else {
+            Plan::LookOnly { name: project.name, line }
+        }
+    };
     let plan = match (read, rules) {
+        // The lane reads a new project, which only work jobs can make: with them off, the
+        // words go where they always went.
+        (Some(Start::New { .. }), _) if !work => return None,
+        // The lane reads a new project. Where the rules read only a passing mention, the two
+        // disagree: asked back.
+        (Some(Start::New { name, request, line }), _) if name.trim().is_empty() || named_in(&folded, &name) => {
+            let draft = lane_draft(&name, &request, &heard);
+            return Some(if passing && work { Plan::Doubt(draft) } else { Plan::New { draft, line } });
+        }
+        // Perhaps a new project, and the lane does not say so, or there is none: asked back,
+        // never dropped.
+        (Some(Start::None) | None, _) if doubtful.is_some() => {
+            log("a sentence that speaks of a new project may ask for one: asked back");
+            return doubtful.map(Plan::Doubt);
+        }
         (Some(Start::None), _) => {
             log("a sentence that named a project was read as not asking for anything there");
             return None;
         }
         (Some(Start::Question { project, request, line }), _) => Plan::Start { project: named_project(&project)?, request, line },
-        (Some(Start::Work { project, line }), _) => Plan::LookOnly { name: named_project(&project)?.name, line },
+        (Some(Start::Work { project, request, line }), _) => change(named_project(&project)?, request, line),
         (Some(Start::Unknown { name, line }), None | Some((Found::Unknown(_), _))) if named_in(&folded, &name) => Plan::Unknown { name, line },
-        // The lane missed a name the rules know: the rules' reading stands.
-        (_, Some((Found::Projects(hits), rest))) if hits.len() == 1 => Plan::Start { project: projects[hits[0]].clone(), request: rest, line: None },
-        (_, Some((Found::Projects(hits), rest))) => Plan::Which { projects: hits.iter().take(2).map(|i| projects[*i].clone()).collect(), request: rest },
+        // The lane missed a name the rules know: the rules' reading stands, a question unless
+        // the request opens with a verb of change.
+        (_, Some((Found::Projects(hits), rest))) if hits.len() == 1 => {
+            let project = projects[hits[0]].clone();
+            if asks_change(&rest) {
+                change(project, rest, None)
+            } else {
+                Plan::Start { project, request: rest, line: None }
+            }
+        }
+        (_, Some((Found::Projects(hits), rest))) => {
+            Plan::Which { projects: hits.iter().take(2).map(|i| projects[*i].clone()).collect(), change: asks_change(&rest), request: rest }
+        }
         (_, Some((Found::Unknown(name), _))) => Plan::Unknown { name, line: None },
-        (_, None) => return None,
+        (_, None) => return doubtful.map(Plan::Doubt),
     };
     let name = match &plan {
-        Plan::Start { project, .. } => project.bare.clone(),
+        Plan::Start { project, .. } | Plan::Work { project, .. } => project.bare.clone(),
         Plan::LookOnly { name, .. } | Plan::Unknown { name, .. } => name.clone(),
         Plan::Which { projects, .. } => projects[0].bare.clone(),
+        Plan::Open(job) | Plan::Stop(job) => job.name.clone(),
+        Plan::New { .. } | Plan::Doubt(_) | Plan::Answer(..) | Plan::Release { .. } => return Some(plan),
     };
     if matches!(plan, Plan::Unknown { .. }) && an_open_name(&name, &open.iter().map(|m| m.name.as_str()).collect::<Vec<_>>()) {
         log("a sentence that named a project nobody knows named an open session: left for the sessions");
@@ -298,6 +553,21 @@ pub fn request(cfg: &Cfg, said: &str, all: &[Member], wake: &[String], me: Optio
         return None;
     }
     Some(plan)
+}
+
+/// The lane's reading of a new project, as a draft. No name: what the sentence said it is
+/// for is all there is, and the session sets the project up from it. A name and a task: the
+/// task. A name and nothing more: the folder alone.
+fn lane_draft(name: &str, request: &str, heard: &str) -> Draft {
+    let name = Some(name.trim().to_string()).filter(|n| !n.is_empty() && new_project::folder_name(n).is_some());
+    let (request, setup) = if !request.trim().is_empty() && asks_change(request) {
+        (request.trim().to_string(), false)
+    } else if name.is_some() && request.trim().is_empty() {
+        (String::new(), false)
+    } else {
+        (heard.trim().to_string(), true)
+    };
+    Draft { name, place: None, request, setup }
 }
 
 /// The answer to "shop or shop admin?": a short sentence that names one of the two, said
@@ -326,13 +596,24 @@ fn answered(said: &str, wake: &[String]) -> Option<Plan> {
     };
     let hits: Vec<&Project> = candidates.iter().filter(|p| fits(p)).collect();
     let request = asked["request"].as_str().unwrap_or("").to_string();
-    (hits.len() == 1 && !request.trim().is_empty()).then(|| Plan::Start { project: hits[0].clone(), request, line: None })
+    if hits.len() != 1 || request.trim().is_empty() {
+        return None;
+    }
+    let project = hits[0].clone();
+    Some(match (asked["change"] == true, work_on(&Cfg::load())) {
+        (false, _) => Plan::Start { project, request, line: None },
+        (true, true) => Plan::Work { project, request, line: None },
+        (true, false) => Plan::LookOnly { name: project.name, line: None },
+    })
 }
 
 /// Is "shop or shop admin?" waiting for its answer? The standby then lets an utterance
 /// without the name through, as that answer and nothing else. A question nobody answered
 /// in time is forgotten here, with the request it holds.
 pub fn awaiting() -> bool {
+    if new_project::asking() {
+        return true;
+    }
     let path = state_dir().join("jobs.ask");
     let Ok(at) = fs::metadata(&path).and_then(|m| m.modified()) else { return false };
     let fresh = at.elapsed().is_ok_and(|e| e < ASK_FOR);
@@ -349,12 +630,23 @@ pub fn awaiting() -> bool {
 pub fn act(cfg: &Cfg, plan: &Plan, lang: Option<&str>, me: Option<&Session>, said: &str) -> String {
     let (line, how) = match plan {
         Plan::Start { project, request, line } => return start(cfg, project, request, line.as_deref(), lang, me, said),
+        Plan::Work { project, request, line } => return work::start(cfg, project, request, line.as_deref(), lang, me, said, work::Fresh::No),
+        Plan::New { draft, line } => return new_project::create(cfg, draft.clone(), line.as_deref(), lang, me, said),
+        Plan::Doubt(draft) => {
+            let rest = addressed(said, &cfg.list("wake_words")).unwrap_or_else(|| said.to_string());
+            return new_project::doubt(cfg, draft, said, &rest, lang, me);
+        }
+        Plan::Answer(asked, words) => return new_project::answer(cfg, asked, words, lang, me, said),
+        // The callers send a released sentence on themselves (listen.rs, standby.rs).
+        Plan::Release { .. } => return String::new(),
+        Plan::Open(job) => work::open(cfg, job, lang),
+        Plan::Stop(job) => work::stop(cfg, job, lang),
         Plan::LookOnly { name, line } => {
             (line.clone().unwrap_or_else(|| t(lang, Msg::JobLookOnly).replace("{}", &capital(name))), "it asks for a change: only looking is possible")
         }
         Plan::Unknown { name, line } => (line.clone().unwrap_or_else(|| t(lang, Msg::JobUnknown).replace("{}", name)), "no project by that name"),
-        Plan::Which { projects, request } => {
-            let asked = json!({ "at": now_ms(), "cwds": projects.iter().map(|p| p.cwd.clone()).collect::<Vec<_>>(), "request": request });
+        Plan::Which { projects, request, change } => {
+            let asked = json!({ "at": now_ms(), "cwds": projects.iter().map(|p| p.cwd.clone()).collect::<Vec<_>>(), "request": request, "change": change });
             if let Ok(mut f) = crate::os::private_file(&state_dir().join("jobs.ask"), false) {
                 let _ = f.write_all(asked.to_string().as_bytes());
             }
@@ -370,9 +662,17 @@ pub fn act(cfg: &Cfg, plan: &Plan, lang: Option<&str>, me: Option<&Session>, sai
     line
 }
 
+/// The words heard and the line said back, in the record of the session that heard them.
+pub fn keep(cfg: &Cfg, me: Option<&Session>, said: &str, line: &str) {
+    if let Some(st) = me {
+        record::user(st, cfg, "spoken", said, record::route::JOB);
+        record::parley(st, cfg, "job", line);
+    }
+}
+
 fn start(cfg: &Cfg, project: &Project, request: &str, line: Option<&str>, lang: Option<&str>, me: Option<&Session>, said: &str) -> String {
     let name = capital(&project.name);
-    let refused = if !project.trusted {
+    let refused = if !project.trusted && !project.made {
         Some((t(lang, Msg::JobUntrusted).replace("{}", &name), "the folder is not trusted in Claude Code"))
     } else {
         running().map(|busy| (t(lang, Msg::JobBusy).replace("{}", &capital(&busy.name)), "one is still running"))
@@ -387,7 +687,8 @@ fn start(cfg: &Cfg, project: &Project, request: &str, line: Option<&str>, lang: 
     }
     let id = format!("job-{:012x}{:04x}", now_ms(), text::fnv(&format!("{}{}", project.cwd, std::process::id())) & 0xffff);
     let rec = me.map(|s| s.sid.clone()).unwrap_or_else(|| id.clone());
-    let job = json!({ "id": id, "name": project.name, "cwd": project.cwd, "started": now_ms(), "state": "working", "lang": lang, "record": rec });
+    let job =
+        json!({ "id": id, "kind": "question", "name": project.name, "cwd": project.cwd, "started": now_ms(), "state": "working", "lang": lang, "record": rec });
     save(&id, &job);
     let line = line.map(str::to_string).unwrap_or_else(|| t(lang, Msg::JobOn).replace("{}", &name));
     if let Some(st) = Session::new(&rec) {
@@ -401,11 +702,11 @@ fn start(cfg: &Cfg, project: &Project, request: &str, line: Option<&str>, lang: 
     line
 }
 
-fn path_of(id: &str) -> PathBuf {
+pub fn path_of(id: &str) -> PathBuf {
     state_dir().join(format!("{id}.job"))
 }
 
-fn save(id: &str, job: &Value) {
+pub fn save(id: &str, job: &Value) {
     if let Ok(mut f) = crate::os::private_file(&path_of(id), false) {
         let _ = f.write_all(job.to_string().as_bytes());
     }
@@ -413,56 +714,107 @@ fn save(id: &str, job: &Value) {
 
 // ───────────────────────── the jobs, as the fleet sees them ─────────────────────────
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Job {
+    pub id: String,
+    /// A work job (work.rs) rather than a question.
+    pub work: bool,
     pub name: String,
+    pub cwd: String,
     pub started: u64,
-    /// "working", "done" or "failed".
+    /// A question: "working", "done" or "failed". A work job: "starting", "working",
+    /// "waiting" (for the user), "done", "stopped", "ended" (gone without parley) or "failed".
     pub state: String,
-    /// What it found, as said.
+    /// What it found or did, as said.
     pub line: String,
     pub heard: bool,
+    /// A work job's session, once known: Claude Code's short id and its session id.
+    pub short: String,
+    pub session: String,
+    /// The process that runs or watches it is still there.
+    pub watched: bool,
 }
 
-/// Every job of the last day. A job whose process is gone without an answer failed; one
-/// older than a day is forgotten.
-pub fn list() -> Vec<Job> {
+/// One job's record, as it is on disk. None for one that cannot be read.
+fn read_job(path: &Path) -> Option<(Job, Value)> {
+    let v: Value = serde_json::from_str(&fs::read_to_string(path).ok()?).ok()?;
+    let started = v["started"].as_u64().unwrap_or(0);
+    let written = fs::metadata(path).and_then(|m| m.modified()).unwrap_or_else(|_| std::time::SystemTime::now());
+    let watched = v["pid"].as_u64().is_some_and(|pid| crate::os::alive_since(pid as u32, written));
+    let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
+    let job = Job {
+        id: s("id"),
+        work: v["kind"] == "work",
+        name: s("name"),
+        cwd: s("cwd"),
+        started,
+        state: v["state"].as_str().unwrap_or("failed").to_string(),
+        line: s("line"),
+        heard: v["heard"] == true,
+        short: s("short"),
+        session: s("session"),
+        watched,
+    };
+    Some((job, v))
+}
+
+fn job_files() -> Vec<PathBuf> {
     let Ok(dir) = fs::read_dir(state_dir()) else { return Vec::new() };
-    let mut all: Vec<Job> = dir
-        .flatten()
-        .filter(|e| e.file_name().to_string_lossy().ends_with(".job"))
-        .filter_map(|e| {
-            let v: Value = serde_json::from_str(&fs::read_to_string(e.path()).ok()?).ok()?;
-            let started = v["started"].as_u64().unwrap_or(0);
-            if now_ms().saturating_sub(v["finished"].as_u64().unwrap_or(started)) > KEEP_MS {
-                let _ = fs::remove_file(e.path());
+    dir.flatten().map(|e| e.path()).filter(|p| p.to_string_lossy().ends_with(".job")).collect()
+}
+
+/// Every job of the last day. A question whose process is gone without an answer failed,
+/// and so did a work job that never got as far as a session; one older than a day is
+/// forgotten. A work job whose watcher is gone keeps its state, and work.rs asks Claude
+/// Code's own list for the rest.
+pub fn list() -> Vec<Job> {
+    let mut all: Vec<Job> = job_files()
+        .into_iter()
+        .filter_map(|path| {
+            let (mut job, v) = read_job(&path)?;
+            if now_ms().saturating_sub(v["finished"].as_u64().unwrap_or(job.started)) > KEEP_MS {
+                let _ = fs::remove_file(&path);
                 return None;
             }
-            let mut state = v["state"].as_str().unwrap_or("failed").to_string();
-            let written = e.metadata().and_then(|m| m.modified()).unwrap_or_else(|_| std::time::SystemTime::now());
-            let gone = match v["pid"].as_u64() {
-                Some(pid) => !crate::os::alive_since(pid as u32, written),
-                None => now_ms().saturating_sub(started) > 30_000,
-            };
-            if state == "working" && gone {
-                state = "failed".to_string();
+            let gone = !job.watched && (v["pid"].is_u64() || now_ms().saturating_sub(job.started) > 30_000);
+            let at_work = if job.work { job.short.is_empty() && matches!(job.state.as_str(), "starting" | "working") } else { job.state == "working" };
+            if at_work && gone {
+                job.state = "failed".to_string();
             }
-            Some(Job {
-                name: v["name"].as_str().unwrap_or("").to_string(),
-                started,
-                state,
-                line: v["line"].as_str().unwrap_or("").to_string(),
-                heard: v["heard"] == true,
-            })
+            Some(job)
         })
         .collect();
     all.sort_by_key(|j| j.started);
     all
 }
 
-/// The job still at work, if one is.
+/// The question still at work, if one is.
 pub fn running() -> Option<Job> {
-    list().into_iter().find(|j| j.state == "working")
+    list().into_iter().find(|j| !j.work && j.state == "working")
+}
+
+/// The sessions of work jobs, by Claude Code's short id and by session id: the fleet says
+/// them as jobs, and never takes one for the session in front (fleet.rs). Read only.
+pub fn work_sessions() -> Vec<String> {
+    let mut ids = Vec::new();
+    for (job, _) in job_files().iter().filter_map(|p| read_job(p)).filter(|(j, _)| j.work) {
+        ids.extend([job.short, job.session].into_iter().filter(|s| !s.is_empty()));
+    }
+    ids
+}
+
+/// Is `sid` the session of a work job that began a moment ago, or could it be one that has
+/// no id on file yet? Its first prompt is parley's, not the user's (fleet.rs, `asked`).
+pub fn just_started_work(sid: &str) -> bool {
+    job_files()
+        .iter()
+        .filter_map(|p| read_job(p))
+        .any(|(j, _)| j.work && now_ms().saturating_sub(j.started) < 90_000 && (j.short.is_empty() || is_work(sid, &[j.short.clone(), j.session.clone()])))
+}
+
+/// Is `sid` one of those?
+pub fn is_work(sid: &str, work: &[String]) -> bool {
+    !sid.is_empty() && work.iter().any(|w| sid == w || (w.len() >= 6 && sid.starts_with(w.as_str())))
 }
 
 /// Per language: looking into it, found, could not answer. `{n}` the project, `{t}` how
@@ -479,9 +831,12 @@ const SAYS: [[&str; 3]; 5] = [
 /// running?", an answer not heard yet for "what needs me?", every answer for "what finished?".
 pub fn lines(ask: Ask, lang: Option<&str>) -> Vec<String> {
     let i = lang.and_then(|l| LANGS.iter().position(|x| *x == l)).unwrap_or(0);
-    list()
-        .iter()
+    let all = work::current(&Cfg::load(), list());
+    all.iter()
         .filter_map(|j| {
+            if j.work {
+                return work::line(j, ask, lang);
+            }
             let which = match (j.state.as_str(), ask) {
                 ("working", Ask::Running) => 0,
                 ("done", Ask::Done) => 1,
@@ -497,9 +852,12 @@ pub fn lines(ask: Ask, lang: Option<&str>) -> Vec<String> {
 
 /// The same, as material for the lane to word (fleet.rs, `facts`).
 pub fn facts() -> String {
-    list()
+    work::current(&Cfg::load(), list())
         .iter()
         .map(|j| {
+            if j.work {
+                return work::fact(j);
+            }
             let state = match j.state.as_str() {
                 "working" => format!("looking into a question for the user, read-only, for {} min", now_ms().saturating_sub(j.started) / 60_000),
                 "done" if !j.heard => format!("answered, not heard yet: {}", j.line),
@@ -671,7 +1029,7 @@ fn audience(hearer: Option<&Session>) -> bool {
 /// Say the answer once, when the voice is free and the moment is quiet: one voice at a
 /// time, never into a reply being read or over the user. Ten minutes at most; after that,
 /// or with nobody listening, it waits for "what needs me?".
-fn say_when_quiet(cfg: &Cfg, line: &str, lang: Option<&str>, hearer: Option<&Session>) -> bool {
+pub fn say_when_quiet(cfg: &Cfg, line: &str, lang: Option<&str>, hearer: Option<&Session>) -> bool {
     let until = Instant::now() + hooks::VOICE_WAIT * 5;
     loop {
         if crate::stopping() || Instant::now() > until || !audience(hearer) {
@@ -759,7 +1117,7 @@ mod tests {
     }
 
     fn project(name: &str, bare: &str) -> Project {
-        Project { cwd: format!("/p/{}", name.replace(' ', "/")), name: name.to_string(), bare: bare.to_string(), trusted: true, last: 0 }
+        Project { cwd: format!("/p/{}", name.replace(' ', "/")), name: name.to_string(), bare: bare.to_string(), trusted: true, made: false, last: 0 }
     }
 
     #[test]
@@ -833,5 +1191,26 @@ mod tests {
         assert!(!named_in(&said("commit and push the repo"), "lab parley"));
         assert!(an_open_name("payments", &["payments service"]), "an open session's name");
         assert!(!an_open_name("recipes", &["payments service", "shop"]));
+    }
+
+    #[test]
+    fn by_rule_a_request_that_opens_with_a_verb_of_change_is_work_and_anything_else_a_question() {
+        for work in [
+            "add a dark mode toggle",
+            "please fix the lint errors and push",
+            "can you set up a small web app",
+            "kan du lägga till en README",
+            "fixa stavfelen",
+            "bitte erstelle eine Seite",
+            "ajoute un test",
+            "crea una página",
+        ] {
+            assert!(asks_change(work), "{work}");
+        }
+        for question in
+            ["check why the tests failed and tell me", "why does login fail", "what's left on the auth branch", "vad står det i readme", "is it fixed?"]
+        {
+            assert!(!asks_change(question), "{question}");
+        }
     }
 }

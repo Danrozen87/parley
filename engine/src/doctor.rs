@@ -350,6 +350,7 @@ pub fn status() -> i32 {
         let (on, _) = crate::follow::resolve(&cfg, &root);
         out!("follow       {} for {}   (`parley follow` says why)", if on { "on" } else { "off" }, root.display());
     }
+    out!("work jobs    {}", crate::new_project::status(&cfg));
     out!("language     {}   wake word: {}", cfg.get("lang"), cfg.get("wake"));
     out!("config       {}", config_path().display());
     out!("log          {}", state_dir().join("log").display());

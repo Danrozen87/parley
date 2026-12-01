@@ -257,6 +257,90 @@ works; an answer you did not hear stays news for "what needs me?".
 - One question at a time. `jobs = off` switches this off; `job_model` and `job_minutes`
   (10) set the model and how long a question may take.
 
+### Work for a project nobody has open
+
+Off by default: nothing here happens unless you set `work_jobs = on` (with `jobs = on`).
+`parley status` says whether it is on and where new projects go. Then "Claude, in the shop
+project, add a dark mode toggle to the settings page" starts the work instead of being
+declined. Parley says "Started work in Shop.", starts a background session of Claude Code
+(`claude --bg`) in that folder on your subscription, and tells you when it needs you ("Shop
+is waiting for your go-ahead.") and when it is done ("Shop is done: added a dark mode
+switch to the settings page."), each once, when nobody is talking. "What's running?" and
+"what needs me?" include it. "Claude, open shop" (or "show me shop") opens the session in a
+terminal tab, where you can watch it, answer it and type to it; "Claude, stop the shop
+job" stops it. A stopped session keeps its conversation: `claude agents` lists it and
+`claude attach` opens it again.
+
+**A new project** is a short conversation. "Claude, start a new project called recipes and
+set up a small web app for my recipes" makes the folder and starts the work there. Parley
+asks only for what is missing and waits 40 seconds for each answer. An answer it cannot
+read does not end the request: it asks again, up to twice, naming the choices. A folder is
+found wherever it is in the answer ("let's put it inside of side work" for `side-work`). "Never
+mind" drops the request.
+
+- **No name.** "Claude, I want us to create a new project, it should be my presentation for
+  tomorrow. Can you set that up?" gets "What shall I call it? Presentation?", and a yes is
+  enough. When the sentence says what the project is for but gives no task, the session
+  sets the project up from those words (a README and the first files that obviously belong
+  to it) and does no more.
+- **Your projects folder.** `projects_dir` is the folder you keep your projects in, with
+  folders of your own inside it (`personal`, `lab`, `clients`) or projects directly in it.
+  If it is not set, parley asks "Where do you keep your projects?". It looks for what you
+  say ("in Documents, Projects") among the folders that are really there under your home
+  folder, up to three levels down, never in hidden or system folders, and asks "Shall I
+  save Documents, Projects as your projects folder?". Only a yes writes `projects_dir` to
+  your config file. No folder that fits, two that fit equally, or anything but a yes:
+  nothing is saved, and parley says you can set it by hand. It never makes that folder.
+- **Where inside.** "Where in Projects should recipes go: personal, lab, clients, or right at
+  the top?" lists up to five folders at the top of `projects_dir` that are not projects
+  themselves, the one you chose last time first. Answer with one of them, "right at the
+  top", or "a new folder called talks", which is made first; anything else ("yes", "I
+  don't know") is asked again and never becomes a folder. Not asked when you said it
+  already ("a new project called recipes in personal") or when there are no such folders.
+  A project is never put inside another one: a folder with a repository in it, or one
+  parley made, is refused as a place.
+- **A folder that is there.** A name that is a folder at the top of `projects_dir` or one
+  level down is that project, not a new one: it needs Claude Code's trust like any other,
+  and parley says so when it is missing. Only the same name counts: "client B" is a new
+  `client-b` next to `client-a`, never `client-a`.
+- **When it is not clear.** A sentence that speaks of a new project without plainly asking
+  for one ("a new project for the talk on Friday") gets "Are you asking me to create a new
+  project?", with the sentence held. A yes goes on with everything it said; a no, or no
+  answer, sends the sentence to Claude word for word, the way it would have gone. Anything
+  else you say then sends the sentence on too, and goes where it would have gone itself. A
+  held sentence that nobody sent on within 50 seconds (the listener that asked has gone) is
+  dropped, never sent later. "The new project is going well" is not asked about.
+
+- **Question or work.** The small model (`wake = smart`) reads whether a sentence asks
+  something or asks for a change, in any language; a sentence that could be either is a
+  question, which can only look. Without it, only a request that opens with a verb of
+  change ("fix", "add", "set up", "lägg till", "erstelle", "ajoute", "crea", ...) is work.
+- **What runs without asking.** The session runs with your own Claude Code settings and
+  permission rules, in `acceptEdits` mode. File edits in its folder go ahead without a
+  prompt, and so do plain file commands there: in a test on Claude Code 2.1.322, `rm` of a
+  file inside the folder ran unasked. Anything else that would ask for permission (a
+  network command such as `curl` did) waits until you open the session and answer. Parley
+  never answers a prompt for you, and never uses `bypassPermissions` or
+  `--dangerously-skip-permissions`.
+- **Which folders.** Only folders Claude Code trusts, the same rule as for questions, or a
+  folder parley made itself inside `projects_dir` (listed in `jobs.made` in the state
+  directory, with what tells that folder from one put in its place later). Claude Code
+  shows no trust prompt to a background session, so this check is parley's; a folder under
+  `projects_dir` that parley did not make, or one that has since taken its place, is not
+  trusted for being there. What parley makes is a plain name of letters, digits and dashes, at most two
+  levels down (`projects_dir/group/project`), made so that nothing is overwritten, and
+  checked to be inside `projects_dir` once made, so a link cannot lead out of it.
+- **How many.** One job per project, three at once. A second request for a project whose
+  job is still running is answered with "Shop already has a job running."
+- **Opening it.** macOS only for now: Terminal.app or iTerm2, whichever parley runs in
+  (`TERM_PROGRAM`), or the one `terminal` names (`terminal`, `iterm`). Terminal.app opens
+  a new window, iTerm2 a new tab. The first time, macOS asks whether your terminal may
+  control Terminal or iTerm2. On Linux and Windows parley says it cannot open one yet;
+  `claude attach <id>` (the id is in `claude agents`) does it by hand.
+- **Voice in the opened session.** The session runs your plugins, parley's among them, but
+  with voice mode off. Type `/parley` in it to talk to it; moving the microphone between
+  sessions by voice is not there yet.
+
 ### Settings and commands
 
 Settings live in `~/.config/parley/config` and apply from the next turn; every option is in
@@ -374,7 +458,7 @@ tool, and nothing types into your terminal.
   | "voice off" without the name, "you missed that" in words the list does not know, a yes to a prompt in words the list does not know | Anthropic, through your Claude Code login | The words (and for a prompt, what was asked), for one word or one line in reply. |
   | "what needs me?", "what's running" | nowhere, or Anthropic when a session's small model is already running | The sessions' names and states, to word the answer; otherwise it is composed on your computer. |
   | "tell the shop one to ..." in words the rules do not place | Anthropic, through your Claude Code login | The sentence and the sessions' names. |
-  | "in the shop repo, ..." for a project nobody has open | Anthropic, through your Claude Code login | With `wake = smart`: the sentence, the open sessions' names and the names of the folders Claude Code knows, for one line. For a question: the request, to a headless `claude -p` in that folder that reads its files (Read, Grep and Glob only). |
+  | "in the shop repo, ..." for a project nobody has open | Anthropic, through your Claude Code login | With `wake = smart`: the sentence, the open sessions' names and the names of the folders Claude Code knows, for one line. For a question: the request, to a headless `claude -p` in that folder that reads its files (Read, Grep and Glob only). For work (`work_jobs = on`): the request, on stdin, to a background session of Claude Code in that folder with your own settings, which can edit its files. |
   | speech the standby hears | nowhere with whisper-cli; ElevenLabs without it | Short utterances, to find the name. |
   | an answer to a prompt read aloud | your Claude Code session | "Yes", "no", "always", an option, or your sentence as the reason a call was refused. |
   | parley's own commands (voice off, mute, now, cancel, follow, read back, forget) | nowhere | Nothing. |
@@ -391,7 +475,9 @@ tool, and nothing types into your terminal.
   spoken message that it may be misheard and asked to confirm before anything destructive;
   Claude Code's own permission prompts still apply. A voice from a video or another person
   is taken as yours on your turn, and anyone who says "Claude, ..." while it works is
-  steering it.
+  steering it. With `work_jobs = on`, the same voice can start work that edits files in a
+  trusted project while nobody is at the keyboard; anything beyond edits in that folder
+  still waits for you at Claude Code's own prompt.
 - **Claude Code labels what a hook delivers as an automated notification**, not user input.
   The skill text tells Claude that parley is your microphone, but a model may now and then
   decline a spoken instruction, or auto permission mode refuse an action you approved by
@@ -434,8 +520,8 @@ never taken.
 
 ## What has been verified, and what has not
 
-**By the test suite** (`cd engine && cargo test --release`; 372 tests, about three minutes,
-and two more run by hand against the real small model):
+**By the test suite** (`cd engine && cargo test --release`; 417 tests, about three minutes,
+and three more run by hand against the real small model):
 it passes on macOS on Apple Silicon. CI runs it on macOS and Linux, and on Windows without
 failing the run; the engine and every test compile for `x86_64-pc-windows-msvc`. The
 end-to-end tests run the real binary as Claude Code does, with recorded audio as the
@@ -443,7 +529,10 @@ microphone, a file as the speaker, a local server standing in for ElevenLabs and
 Anthropic API, and one stand-in program (`engine/fake`) for `claude`, VS Code, `say` and
 the rest. They cover the loop and every fallback, the five languages, the prompts answered
 by voice, the routes and their receipts, the second look, the standby, several sessions,
-question jobs (only Read, Grep and Glob, the request on stdin, never in the log), the
+question jobs (only Read, Grep and Glob, the request on stdin, never in the log), work jobs
+(the flags of `claude --bg`, the setting, trust, open and stop), new projects (the
+projects folder asked for and saved only after a yes, where inside it, a folder that is
+there, a link out, the question back and the sentence it holds), the
 record and its export, and that neither a key nor your words reach a log, a file outside
 the record or a process listing.
 
@@ -465,7 +554,19 @@ and handed over, and a spoken steer followed (3 of 3, Haiku). The second look, t
 back for "voice off", the closed floor, the sign of life, the fleet answer and the session a
 sentence names were run against the real small model (about 0.45 to 0.9 s a line). A question job's flags
 were run once against the real `claude` in a scratch folder: it had Glob, Grep and Read as
-its only tools and created nothing.
+its only tools and created nothing. For work jobs, `claude --bg` (2.1.322, Haiku) was run
+four times in scratch folders, by hand and not through parley: it takes `-n`, `--model`,
+`--permission-mode acceptEdits` and `--append-system-prompt` and the prompt on stdin, and
+prints `backgrounded · <id> · <name>`; it ignores `--session-id`; it ran in a folder
+Claude Code had never trusted without asking; in `acceptEdits` a file was written and
+`rm` ran in the folder without a prompt, while `curl` waited, listed by `claude agents
+--json` as `"state": "blocked"`, `"waitingFor": "permission prompt"`; `claude stop` and
+`claude rm` ended it. Parley's plugin ran in the background session (its hooks and its
+strip). The small model's reading of a new project was run against the real model with six
+sentences: two requests for a new project said the way people talk (one with the name
+late, one with none) and a Swedish one were read as `new`, and "the new project is going
+well", "the new project called for a rewrite" and "tell me about the project" as `none`,
+in 0.6 to 1.4 s.
 
 **Not verified:**
 
@@ -478,6 +579,13 @@ its only tools and created nothing.
 - The live Anthropic Messages API (used only with your own key): tested against a stand-in.
 - A question job's `<start>` reading against the real small model, and how long real
   questions take.
+- Work jobs end to end through parley with the real `claude`: they are tested against the
+  stand-in only. Opening a terminal (`osascript` with Terminal.app and iTerm2, and the
+  permission macOS asks for) was not run on a screen, and neither was `claude attach`.
+- The new-project conversation with a real microphone. A sentence held by "are you asking
+  me to create a new project?" and sent on after a no is tested through a session's own
+  listener; through the standby it is tested only for the questions about the projects
+  folder and where inside it.
 - The VS Code extension panel and the desktop app as hosts. Use the `claude` command in a
   terminal (VS Code's integrated terminal is fine).
 
@@ -511,7 +619,7 @@ events), `listen.rs` (speak, hear, hand over), `route.rs` (who a sentence is for
 (the second look), `ask.rs` (prompts asked aloud), `stream.rs` (live transcription),
 `vad.rs` (turn detection), `audio.rs` (devices), `engines.rs` (speech in and out), `live.rs`
 (what you hear while Claude works), `surface.rs` (what is worth saying), `side.rs` (the side
-question), `record.rs` and `recap.rs`, `standby.rs`, `fleet.rs` and `jobs.rs` (several
+question), `record.rs` and `recap.rs`, `standby.rs`, `fleet.rs`, `jobs.rs` and `work.rs` (several
 sessions and projects), `follow.rs` (VS Code), `doctor.rs` (the commands), and `os/`
 (everything that differs between macOS, Linux and Windows). Dependencies: `cpal`,
 `serde_json`, `tungstenite`, `libc` (macOS and Linux), and on Windows `windows-sys` and

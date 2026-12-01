@@ -86,6 +86,9 @@ pub const KEYS: &[(&str, &str)] = &[
     ("jobs", "on"),
     ("job_model", ""),
     ("job_minutes", "10"),
+    ("work_jobs", "off"),
+    ("projects_dir", ""),
+    ("terminal", "auto"),
 ];
 
 /// Where the installer puts the offline speech model: beside parley itself.
@@ -233,6 +236,14 @@ pub fn parse(text: &str) -> HashMap<String, String> {
         }
         let Some((k, v)) = line.split_once('=') else { continue };
         let mut v = v.trim();
+        // In quotes, a `#` is part of the value: up to the quote after which only a comment follows.
+        let quoted = v.strip_prefix('"').and_then(|s| {
+            s.match_indices('"').map(|(i, _)| i).find(|&i| s[i + 1..].trim_start().is_empty() || s[i + 1..].trim_start().starts_with('#')).map(|i| &s[..i])
+        });
+        if let Some(inner) = quoted {
+            map.insert(k.trim().to_lowercase(), inner.to_string());
+            continue;
+        }
         if let Some(i) = v.find(" #").or_else(|| v.find("\t#")) {
             v = v[..i].trim();
         }
@@ -253,13 +264,25 @@ pub fn save(pairs: &[(&str, &str)]) -> std::io::Result<()> {
         let is_key = |l: &String| l.split_once('=').is_some_and(|(k, _)| k.trim().eq_ignore_ascii_case(key));
         lines.retain(|l| !is_key(l));
         if !value.is_empty() {
-            lines.push(format!("{key} = {value}"));
+            lines.push(setting_line(key, value)?);
         }
     }
     let tmp = path.with_extension("tmp");
     fs::write(&tmp, lines.join("\n") + "\n")?;
     crate::os::make_private(&tmp)?; // it may hold an API key
     fs::rename(tmp, path)
+}
+
+/// One `key = value` line that `parse` reads back as exactly `value`: in quotes when a `#`,
+/// a quote or a space at either end would change it ("~/Projects #2"). A value no line can
+/// hold, such as one with a line break, is refused rather than written.
+fn setting_line(key: &str, value: &str) -> std::io::Result<String> {
+    let plain = !value.contains(" #") && !value.contains("\t#") && !value.starts_with('"') && value.trim() == value;
+    let line = if plain { format!("{key} = {value}") } else { format!("{key} = \"{value}\"") };
+    if value.contains(['\n', '\r']) || parse(&line).get(&key.to_lowercase()).map(String::as_str) != Some(value) {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, format!("{key} cannot be written as one line")));
+    }
+    Ok(line)
 }
 
 pub fn home() -> PathBuf {
@@ -403,6 +426,8 @@ pub enum Msg {
     Unreachable,
     /// The name was heard in standby, and no session with voice mode is left to wake.
     NoSession,
+    /// What was said came back in a language the user has not been speaking, twice.
+    NotCaught,
     /// "Be quiet" heard on the open floor without the name: asked back before muting.
     MuteAsk,
     /// "Mic off" heard on the open floor without the name: asked back first.
@@ -427,7 +452,7 @@ pub enum Msg {
 }
 
 impl Msg {
-    pub const ALL: [Msg; 50] = [
+    pub const ALL: [Msg; 51] = [
         Msg::More,
         Msg::Approval,
         Msg::ApiError,
@@ -468,6 +493,7 @@ impl Msg {
         Msg::Gone,
         Msg::Unreachable,
         Msg::NoSession,
+        Msg::NotCaught,
         Msg::MuteAsk,
         Msg::MicOffAsk,
         Msg::FromHelper,
@@ -482,7 +508,7 @@ impl Msg {
 }
 
 /// What parley says in its own voice, in LANGS order.
-const SAY: [[&str; 5]; 50] = [
+const SAY: [[&str; 5]; 51] = [
     ["The rest is on screen.", "Resten finns på skärmen.", "Der Rest steht auf dem Bildschirm.", "La suite est à l'écran.", "El resto está en pantalla."],
     [
         "Claude needs your approval.",
@@ -637,6 +663,7 @@ const SAY: [[&str; 5]; 50] = [
         "Aucune session n'a le mode vocal.",
         "Ninguna sesión tiene el modo de voz.",
     ],
+    ["Sorry, I didn't catch that.", "Förlåt, det där uppfattade jag inte.", "Entschuldigung, das habe ich nicht verstanden.", "Pardon, je n'ai pas compris.", "Perdona, no lo he entendido."],
     ["Mute my voice?", "Ska jag vara tyst?", "Soll ich still sein?", "Je me tais ?", "¿Me callo?"],
     ["Switch the microphone off?", "Ska jag stänga av mikrofonen?", "Mikrofon ausschalten?", "Je coupe le micro ?", "¿Apago el micrófono?"],
     ["A helper asks", "En hjälpare frågar", "Ein Helfer fragt", "Un assistant demande", "Un ayudante pregunta"],
@@ -689,6 +716,19 @@ mod tests {
         assert_eq!(m["lang"], "sv");
         assert_eq!(m["api_key_cmd"], "op read 'a#b'", "a # without leading space is data");
         assert_eq!(m.len(), 3);
+    }
+
+    #[test]
+    fn a_saved_value_is_read_back_exactly_or_not_written() {
+        for value in ["~/Projects #2", "~/Projects", "op read 'a#b'", "\"quoted\"", " padded ", "a\t#b", "Alva (Enhanced)"] {
+            let line = setting_line("projects_dir", value).unwrap_or_else(|e| panic!("{value}: {e}"));
+            assert_eq!(parse(&line)["projects_dir"], value, "{line}");
+        }
+        assert_eq!(setting_line("projects_dir", "~/Projects #2").unwrap(), "projects_dir = \"~/Projects #2\"");
+        assert_eq!(setting_line("projects_dir", "~/Projects").unwrap(), "projects_dir = ~/Projects", "quoted only when it needs it");
+        assert!(setting_line("projects_dir", "a\nwork_jobs = on").is_err(), "never a second line");
+        let m = parse("a = \"x #1\" # a comment\nb = \"y\" # said \"hi\"\nc = \"unclosed # comment");
+        assert_eq!((m["a"].as_str(), m["b"].as_str(), m["c"].as_str()), ("x #1", "y", "\"unclosed"));
     }
 
     #[test]

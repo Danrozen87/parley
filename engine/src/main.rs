@@ -38,6 +38,7 @@ mod jobs;
 mod lane;
 mod listen;
 mod live;
+mod new_project;
 mod os;
 mod pending;
 mod recap;
@@ -50,6 +51,7 @@ mod stream;
 mod surface;
 mod text;
 mod vad;
+mod work;
 
 /// True once parley should wind down: a signal arrived, or a newer listener took over.
 /// Every wait in the program polls this, so stopping is prompt and leaves no child behind.
@@ -101,6 +103,7 @@ fn main() {
         Some("floor") => listen::floor_run(),                           // likewise: see listen.rs
         Some("standby") => standby::run(),                              // likewise: see standby.rs
         Some("job") => jobs::run(),                                     // likewise: see jobs.rs
+        Some("work") => work::run(),                                    // likewise: see work.rs
         Some("fleet") if arg(1) == Some("line") => fleet::line(arg(2)), // the strip's fleet segment
         Some("fleet") => doctor::fleet(),
         Some("record") => doctor::record(&args[1..]),

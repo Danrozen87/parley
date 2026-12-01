@@ -86,6 +86,12 @@ pub fn make_private(_path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// The volume and file index need an open handle (and an API Rust has not made stable for
+/// `Metadata`): on Windows the creation time in `super::folder_id` tells folders apart.
+pub fn file_id(_meta: &fs::Metadata) -> String {
+    "-".to_string()
+}
+
 // ───────────────────────── processes ─────────────────────────
 
 /// A process handle that is closed when it goes.

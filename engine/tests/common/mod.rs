@@ -362,6 +362,8 @@ impl World {
         // Likewise the real `open` and `lsappinfo`: a test must never put a window on the screen.
         fake_in(&dir, "open", "exit 1");
         fake_in(&dir, "lsappinfo", "exit 1");
+        // And the real `osascript`, which opens terminal windows for a work job (work.rs).
+        fake_in(&dir, "osascript", "exit 1");
         let p = |s: &str| dir.join(s).display().to_string();
         let system: &[&str] = if cfg!(windows) { &["C:\\Windows\\System32"] } else { &["/usr/bin", "/bin"] };
         let path = std::env::join_paths(std::iter::once(dir.join("bin")).chain(system.iter().map(PathBuf::from))).unwrap();

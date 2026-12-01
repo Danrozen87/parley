@@ -197,6 +197,7 @@ impl Session {
                 "work",
                 "wait",
                 "lang",
+                "langs",
                 "said",
                 "narr",
                 "spoke",

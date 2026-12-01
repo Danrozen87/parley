@@ -4,11 +4,11 @@
 //!
 //!   directories   `home`, `config_dir`, `state_dir`
 //!   private files `private_dir`, `private_file`, `make_private`
-//!   flags         `touch` (an empty file whose age is read)
+//!   flags         `touch` (an empty file whose age is read), `folder_id`
 //!   locks         `try_lock`, `lock` (whole-file, released by the kernel when a process dies)
 //!   processes     `alive`, `alive_since`, `kill`, `group`, `own_group`, `end_group`,
 //!                 `parent`, `orphaned`, `detach`, `watchdog`, `catch_stop`, `stop_requested`
-//!   terminal      `read_hidden`
+//!   terminal      `read_hidden`, `open_terminal` (a tab that runs a command; macOS only)
 //!   commands      `shell`, `which`
 //!   secrets       `Keystore`, `keystore`
 //!   local voice   `LocalVoice`, `local_voice`
@@ -122,6 +122,15 @@ pub fn make_private(path: &Path) -> io::Result<()> {
 pub fn touch(path: &Path) -> io::Result<()> {
     let f = fs::OpenOptions::new().create(true).write(true).truncate(true).open(path)?;
     f.set_modified(std::time::SystemTime::now())
+}
+
+/// What tells this folder from another made later at the same path, or put there through a
+/// link: on macOS and Linux its device and inode, and its creation time where the file
+/// system keeps one (on Windows that time alone). None when the folder cannot be read.
+pub fn folder_id(path: &Path) -> Option<String> {
+    let meta = fs::metadata(path).ok()?;
+    let born = meta.created().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
+    Some(format!("{}:{born}", imp::file_id(&meta)))
 }
 
 // ───────────────────────── locks ─────────────────────────
@@ -367,6 +376,43 @@ pub fn opens_in_background() -> bool {
     cfg!(target_os = "macos")
 }
 
+// ───────────────────────── terminal windows ─────────────────────────
+
+/// Why a terminal could not be opened.
+#[derive(Debug, PartialEq)]
+pub enum OpenError {
+    /// The platform has no way for parley to open one yet.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    Unsupported,
+    /// The terminal was asked and did not open (made only where one can be asked: macOS).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    Failed(String),
+}
+
+/// Open a terminal tab that runs `program` with `args` (`claude attach <id>`, work.rs).
+/// `choice` is the `terminal` setting: `terminal`, `iterm`, or `auto` for the app parley
+/// itself runs in (`TERM_PROGRAM`), Terminal when that is not known. Only macOS can, for
+/// now: Terminal.app and iTerm2, through `osascript`. Returns the app it used.
+pub fn open_terminal(choice: &str, program: &Path, args: &[&str]) -> Result<&'static str, OpenError> {
+    #[cfg(target_os = "macos")]
+    return platform::open_terminal(choice, program, args);
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (choice, program, args);
+        Err(OpenError::Unsupported)
+    }
+}
+
+/// A word for a POSIX shell, in single quotes when it needs any.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn sh_quote(word: &str) -> String {
+    if !word.is_empty() && word.chars().all(|c| c.is_ascii_alphanumeric() || "-_./:=@%+".contains(c)) {
+        word.to_string()
+    } else {
+        format!("'{}'", word.replace('\'', r"'\''"))
+    }
+}
+
 #[cfg(test)]
 // CI shows what the platform does with files and locks: printed by the tests.
 #[allow(clippy::print_stdout)]
@@ -398,6 +444,16 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         assert!(!alive(grandchild), "the sleep the shell started was ended with it");
+    }
+
+    #[test]
+    fn a_word_for_the_shell_is_quoted_only_when_it_needs_it() {
+        assert_eq!(sh_quote("/usr/local/bin/claude"), "/usr/local/bin/claude");
+        assert_eq!(sh_quote("1a2b3c4d"), "1a2b3c4d");
+        assert_eq!(sh_quote("/Users/sam/My Tools/claude"), "'/Users/sam/My Tools/claude'");
+        assert_eq!(sh_quote("it's"), r"'it'\''s'");
+        assert_eq!(sh_quote("$(touch x)"), "'$(touch x)'");
+        assert_eq!(sh_quote(""), "''");
     }
 
     #[test]

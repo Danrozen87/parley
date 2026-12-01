@@ -260,10 +260,9 @@ impl Turn {
             }
             let _ = live.tx.send(Cmd::Commit);
             let began = Instant::now();
-            let heard = |words: String, lang: Option<String>| Heard {
-                text: words.trim().to_string(),
-                lang: lang.as_deref().and_then(text::lang2),
-                engine: "elevenlabs live".to_string(),
+            let heard = |words: String, lang: Option<String>| {
+                crate::engines::note_language(lang.as_deref());
+                Heard { text: words.trim().to_string(), lang: lang.as_deref().and_then(text::lang2), engine: "elevenlabs live".to_string() }
             };
             loop {
                 let (done, failed, kept, kept_lang, more, partial) = {

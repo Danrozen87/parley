@@ -254,6 +254,24 @@ fn a_request_to_change_something_there_is_declined_in_words_and_nothing_is_start
 }
 
 #[test]
+fn with_work_jobs_off_the_lanes_reading_of_a_new_project_leaves_the_words_to_the_session() {
+    let said = "Claude, set up a fresh repo for my recipes.";
+    let mock = Mock::start(vec![pcm(100)], vec![h(said)]);
+    let w = World::new(Some(&mock), "heartbeat = off", &audio(&[Quiet(2000), Talk(1200), Quiet(2500)])).unset("PARLEY_FAST").set("PARLEY_WAKE", "smart");
+    let shop = w.project("shop");
+    std::fs::write(w.dir.join(".claude.json"), json!({ "projects": { shop.display().to_string(): { "hasTrustDialogAccepted": true } } }).to_string()).unwrap();
+    fake_job(&w, 0.1, "args >> $T/lane.args\nanswer ignore\ncase <start> => 0 new | recipes | | Making the recipes project.\nserve $T/lane.stdin");
+    w.turn_on(SID);
+    let out = w.stop("🔊 Done.");
+    assert!(w.read("lane.stdin").contains("<changes>\\nnot allowed\\n</changes>"), "the lane was asked: {}", w.read("lane.stdin"));
+    assert_eq!(mock.spoken(), ["Done."], "nothing said back");
+    assert_eq!(out.code, 2, "{}", w.log());
+    assert!(out.stderr.contains("set up a fresh repo for my recipes."), "{}", out.stderr);
+    assert!(job_files(&w, ".job").is_empty() && !w.state("work.ask").exists());
+    w.run(&["off"], "");
+}
+
+#[test]
 fn with_jobs_off_a_projects_name_is_just_words_for_the_session_in_front() {
     let said = format!("Claude, in the shop repo, {REQUEST}");
     let mock = Mock::start(vec![pcm(100)], vec![h(&said)]);

@@ -153,6 +153,19 @@ pub struct Heard {
 
 pub type Transcript = (String, Option<&'static str>);
 
+/// Did the last transcript name a language that is none of parley's five? Set where a
+/// recogniser's answer is read; "no language named" is not that.
+static STRANGER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn note_language(code: Option<&str>) {
+    let stranger = code.is_some_and(|c| !c.trim().is_empty() && text::lang2(c).is_none());
+    STRANGER.store(stranger, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn stranger() -> bool {
+    STRANGER.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// One engine, no fallback. `doctor` uses this to report on each engine by name.
 pub fn transcribe_with(cfg: &Cfg, engine: &str, pcm: &[i16]) -> Result<Transcript, String> {
     match engine {
@@ -215,7 +228,10 @@ fn stt_eleven(cfg: &Cfg, pcm: &[i16]) -> Result<Transcript, (bool, String)> {
     }
     match status_and_body(&out) {
         (200, v, _) => match v["text"].as_str() {
-            Some(t) => Ok((t.trim().to_string(), v["language_code"].as_str().and_then(text::lang2))),
+            Some(t) => {
+                note_language(v["language_code"].as_str());
+                Ok((t.trim().to_string(), v["language_code"].as_str().and_then(text::lang2)))
+            }
             None => Err((false, "response had no text".to_string())),
         },
         (code, v, body) => Err((code == 0 || code == 429 || code >= 500, format!("HTTP {code}: {}", api_error(&v, &body)))),
