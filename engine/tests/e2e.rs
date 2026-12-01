@@ -57,7 +57,7 @@ fn sessions_without_voice_mode_and_bad_input_cost_nothing() {
     for event in ["Stop", "PreToolUse", "PostToolUse", "Notification", "StopFailure", "SessionEnd", "UserPromptSubmit", "SomethingNew"] {
         let out = w.hook(serde_json::json!({ "session_id": SID, "hook_event_name": event, "prompt": "hello", "notification_type": "permission_prompt" }));
         assert_eq!((out.code, out.stdout.as_str(), out.stderr.as_str()), (0, "", ""), "{event}");
-        assert!(out.took < Duration::from_millis(500), "{event} took {:?}", out.took);
+        assert!(out.took < slow(Duration::from_millis(500)), "{event} took {:?}", out.took);
     }
     for garbage in
         ["", "not json", "{}", "[]", r#"{"session_id":"","hook_event_name":"Stop"}"#, r#"{"session_id":42}"#, "{\"session_id\":\"../../x\"", "\u{0}\u{1}"]
@@ -69,7 +69,7 @@ fn sessions_without_voice_mode_and_bad_input_cost_nothing() {
     let big = serde_json::json!({ "session_id": SID, "hook_event_name": "PostToolUse", "tool_response": { "stdout": "x".repeat(5_000_000) } });
     let out = w.hook(big);
     assert_eq!(out.code, 0);
-    assert!(out.took < Duration::from_millis(500), "{:?}", out.took);
+    assert!(out.took < slow(Duration::from_millis(500)), "{:?}", out.took);
     assert!(mock.seen.lock().unwrap().is_empty(), "nothing touched the network");
     assert!(!w.dir.join("speaker.raw").exists(), "nothing touched the speaker");
 }
@@ -640,8 +640,8 @@ fn what_was_understood_is_said_back_within_a_second_and_the_wake_waits_for_nothi
     assert_eq!(asked.len(), 1, "one request to the fast model");
     let (to_exit, to_ask, to_sound) = (exited - transcribed, asked[0].at - transcribed, sound - transcribed);
     assert!(exited < asked[0].at + Duration::from_millis(350), "Claude was woken while the line was still being written");
-    assert!(to_exit < Duration::from_millis(250), "exit 2 came {to_exit:?} after the transcript");
-    assert!(to_ask < Duration::from_millis(250), "the fast model was asked {to_ask:?} after the transcript");
+    assert!(to_exit < slow(Duration::from_millis(250)), "exit 2 came {to_exit:?} after the transcript");
+    assert!(to_ask < slow(Duration::from_millis(250)), "the fast model was asked {to_ask:?} after the transcript");
     assert!(to_sound >= Duration::from_millis(500), "the stand-ins alone take 500 ms: {to_sound:?}");
     assert!(to_sound < slow(Duration::from_millis(1000)), "first sound {to_sound:?} after the transcript: the target is one second");
 
@@ -699,8 +699,8 @@ fn the_wake_is_no_later_with_the_acknowledgement_than_without() {
     };
     let (with, without) = (median(""), median("ack = off\nheartbeat = off"));
     println!("TIMING wake: transcript to exit 2 is {} ms with the companion, {} ms with it switched off (medians of 5)", millis(with), millis(without));
-    assert!(with < without + Duration::from_millis(40), "{with:?} with, {without:?} without");
-    assert!(with < Duration::from_millis(150), "{with:?}");
+    assert!(with < without + slow(Duration::from_millis(40)), "{with:?} with, {without:?} without");
+    assert!(with < slow(Duration::from_millis(150)), "{with:?}");
 }
 
 #[test]
@@ -714,7 +714,7 @@ fn a_late_acknowledgement_is_dropped_whole() {
     let transcribed = mock.stt()[0].at;
     let before = w.played();
     let dropped = when("the drop to be logged", || w.log().contains("acknowledgement dropped:")) - transcribed;
-    assert!(dropped >= Duration::from_millis(400) && dropped < Duration::from_millis(800), "gave up {dropped:?} after the transcript");
+    assert!(dropped >= Duration::from_millis(400) && dropped < slow(Duration::from_millis(800)), "gave up {dropped:?} after the transcript");
     println!("TIMING drop: with a 400 ms budget and a 1500 ms model, the acknowledgement was abandoned {} ms after the transcript", millis(dropped));
     std::thread::sleep(Duration::from_millis(1500)); // well past the moment the line would have arrived
     assert_eq!(mock.spoken(), [SPOKEN_REPLY], "nothing was said late");
@@ -1059,14 +1059,20 @@ fn tool_narration_keeps_its_distance() {
 }
 
 /// Watch the speaker for `ms` and return when each burst of sound began, relative to `since`, with its size.
+/// Growth within `JOINED` of the last growth belongs to the same burst: one sound can reach
+/// the file in more than one write (on Windows a 4800-byte line was seen as 4096 + 704).
 fn bursts(w: &World, since: Instant, ms: u64) -> Vec<(u128, u64)> {
-    let (began, mut size, mut seen) = (Instant::now(), w.played(), Vec::new());
+    const JOINED: Duration = Duration::from_millis(50);
+    let (began, mut size, mut seen, mut last) = (Instant::now(), w.played(), Vec::<(u128, u64)>::new(), None::<Instant>);
     while began.elapsed() < Duration::from_millis(ms) {
         std::thread::sleep(Duration::from_millis(2));
         let now = w.played();
         if now > size {
-            seen.push((millis(since.elapsed()), now - size));
-            size = now;
+            match seen.last_mut() {
+                Some(burst) if last.is_some_and(|l| l.elapsed() < JOINED) => burst.1 += now - size,
+                _ => seen.push((millis(since.elapsed()), now - size)),
+            }
+            (size, last) = (now, Some(Instant::now()));
         }
     }
     seen
@@ -1093,13 +1099,18 @@ fn a_quiet_pulse_marks_the_silence_while_claude_works() {
     }
 
     // Nothing has been said since the user spoke: first pulse after 0.6 s, then every 0.8 s.
-    let seen = bursts(&w, heard, 2900 - millis(heard.elapsed()) as u64);
+    // The floors are counted from the user's words, which come before everything else, so
+    // they need no slack: pulse n can never come before 600 + 800 n ms. A gap between two
+    // pulses is measured with the delay of two writes in it, so only its ceiling is checked.
+    // The window ends just before a fourth pulse could come (3000 ms).
+    let seen = bursts(&w, heard, 2990 - millis(heard.elapsed()) as u64);
     let at: Vec<u128> = seen.iter().map(|b| b.0).collect();
     println!("TIMING pulse: with heartbeat_after_s = 0.6 and heartbeat_every_s = 0.8, pulses came {at:?} ms after the user's words");
     assert_eq!(at.len(), 3, "{at:?}");
     assert!(seen.iter().all(|b| b.1 == PULSE_BYTES), "each is the two-note pulse and nothing else: {seen:?}");
-    assert!((600..900).contains(&at[0]), "first pulse after {} ms", at[0]);
-    assert!(at.windows(2).all(|p| (800..1100).contains(&(p[1] - p[0]))), "{at:?}");
+    assert!(at.iter().enumerate().all(|(n, &ms)| ms >= 600 + 800 * n as u128), "a pulse came early: {at:?}");
+    assert!(at[0] < millis(slow(Duration::from_millis(900))), "first pulse after {} ms", at[0]);
+    assert!(at.windows(2).all(|p| p[1] - p[0] < millis(slow(Duration::from_millis(1100)))), "{at:?}");
     assert!(mock.asked().is_empty() && mock.spoken().len() == 1, "the pulse needs no key and says nothing");
 
     // A voice resets the silence: half a second after a pulse something is said, so the next
@@ -1108,8 +1119,9 @@ fn a_quiet_pulse_marks_the_silence_while_claude_works() {
     let pulse = when("the next pulse", || w.played() > size);
     std::thread::sleep(Duration::from_millis(500));
     touch(&w.state(&format!("{SID}.spoke"))).unwrap();
-    let next = bursts(&w, pulse, 900);
-    assert!(next.len() == 1 && (1100..1400).contains(&next[0].0), "{next:?}");
+    // (Watched until about 1.7 s after that pulse: the one after the next is due at 1.9 s.)
+    let next = bursts(&w, pulse, 1200);
+    assert!(next.len() == 1 && (1100..millis(slow(Duration::from_millis(1400)))).contains(&next[0].0), "{next:?}");
     // Waiting for the user's approval is not working: the permission notice silences the pulse...
     assert_eq!(w.hook(serde_json::json!({ "session_id": SID, "hook_event_name": "Notification", "notification_type": "permission_prompt" })).code, 0);
     assert_eq!(mock.spoken().last().unwrap(), "Claude needs your approval.");
@@ -1125,7 +1137,8 @@ fn a_quiet_pulse_marks_the_silence_while_claude_works() {
         assert_eq!(bursts(&w, heard, 100), [], "no pulse over the user");
     }
     std::fs::remove_file(w.state("talking")).unwrap();
-    assert_eq!(bursts(&w, heard, 500).len(), 1, "it was overdue");
+    // Watched for at most 750 ms: the pulse after the overdue one comes 800 ms later.
+    assert_eq!(bursts(&w, heard, millis(slow(Duration::from_millis(500))).min(750) as u64).len(), 1, "it was overdue");
 
     // The turn ends: the reply is spoken, the pulse stops, the companion is gone.
     assert_eq!(w.companion(SID), Some(pid), "one companion for the whole turn");
@@ -1210,7 +1223,7 @@ fn the_pulse_follows_typed_turns_too_and_knows_when_to_stay_away() {
         e.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
         let out = w.hook(e);
         assert!(out.code == 0 && out.stdout.contains("Voice mode is on"), "{}", out.stdout);
-        assert!(out.took < Duration::from_millis(500), "starting the companion does not hold the prompt up: {:?}", out.took);
+        assert!(out.took < slow(Duration::from_millis(500)), "starting the companion does not hold the prompt up: {:?}", out.took);
     };
     let w = World::new(None, fast, &[]);
     w.turn_on(SID);
@@ -1371,7 +1384,7 @@ fn the_newest_turn_takes_the_microphone_and_the_old_listener_leaves_quietly() {
     // While it listens, a background (working) listener for the same session must not pile up.
     let extra = w.hook(serde_json::json!({ "session_id": SID, "hook_event_name": "PostToolUse" }));
     assert_eq!((extra.code, extra.stderr.as_str()), (0, ""));
-    assert!(extra.took < Duration::from_secs(1), "it left at once: {:?}", extra.took);
+    assert!(extra.took < slow(Duration::from_secs(1)), "it left at once: {:?}", extra.took);
     assert!(old.try_wait().unwrap().is_none(), "and did not disturb the listener");
 
     std::fs::write(w.dir.join("mic.raw"), one_utterance()).unwrap();

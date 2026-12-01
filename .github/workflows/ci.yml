@@ -1,42 +1,94 @@
-# Build and test the engine on macOS, Linux and Windows, and install it on Linux as a user
-# would.
+# Lint, test and install parley, check its dependencies, and scan the repository for secrets.
 #
 # No secrets are needed: the tests use a local mock server for ElevenLabs and the Anthropic
 # API, files for the microphone and the speaker, and a stand-in program (engine/fake) for
 # every outside command.
 #
-# macOS and Linux block. Windows does not: parley on Windows is experimental (docs/windows.md),
-# and its job is there to show, test file by test file, what works. Its summary table and
-# its artifact (each file's output, parley's own log from every failed test, an install with
-# install.ps1 and a doctor report) are the place to look.
+# macOS and Linux block. Windows does not: parley on Windows is experimental
+# (docs/windows.md). Its job shows, test file by test file, what works. Look at its summary
+# table and its artifact: each file's output, parley's own log from every failed test, an
+# install with install.ps1 and a doctor report.
+#
+# Every action is pinned to a full commit SHA, with its version in a comment; Dependabot
+# keeps them current (.github/dependabot.yml). The two tools downloaded by hand, cargo-deny
+# and gitleaks, are pinned by version and sha256 below and are updated by hand.
 
 name: ci
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
+  # Weekly, so that a new advisory against a dependency is seen without a push.
+  schedule:
+    - cron: "23 5 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
+  # The fast checks of scripts/check.sh --quick (versions, Cargo.lock, links, rustfmt,
+  # shellcheck), then clippy. Claude Code is not installed here: the two plugins are
+  # validated by scripts/check.sh on a contributor's machine.
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master, 2026-11-15
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+      - name: Linux build dependencies
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libssl-dev pkg-config shellcheck
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: engine
+      - name: Quick checks
+        run: sh scripts/check.sh --quick
+      - name: Clippy
+        working-directory: engine
+        run: cargo clippy --release --all-targets --locked -- -D warnings
+
   test:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest]
+        include:
+          # A latency ceiling in the tests is stretched by this factor (tests/common, `slow`):
+          # shared runners stall now and then, macOS ones most. Floors, order and content
+          # are never stretched.
+          - os: macos-latest
+            slow: "2"
+          - os: ubuntu-latest
+            slow: "1.5"
+    env:
+      PARLEY_TEST_SLOW: ${{ matrix.slow }}
     defaults:
       run:
         working-directory: engine
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          components: rustfmt
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master, 2026-11-15
+        with:
+          toolchain: stable
       - name: Linux build dependencies
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libssl-dev pkg-config
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: engine
       - name: Build
@@ -46,8 +98,58 @@ jobs:
         run: cargo test --release --locked
       - name: What the platform does with files and locks
         run: cargo test --release --locked --bins os::tests -- --nocapture | grep PLATFORM | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Format
-        run: cargo fmt --check
+
+  # cargo-deny, not cargo-audit: besides the RustSec advisories that cargo-audit checks, it
+  # checks the licences against a list that fits an MIT program, and that every crate comes
+  # from crates.io (engine/deny.toml). One tool, one config, and it runs locally too.
+  dependencies:
+    name: dependencies (cargo-deny)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DENY_VERSION: "0.22.0"
+      DENY_SHA256: "98c56e6a408bfa5c3c60744b6015aaa6aa08f743fdeb88386d06fca035bb1786"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master, 2026-11-15
+        with:
+          toolchain: stable
+      - name: Install cargo-deny, checked against its sha256
+        run: |
+          name="cargo-deny-$DENY_VERSION-x86_64-unknown-linux-musl"
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o deny.tar.gz "https://github.com/EmbarkStudios/cargo-deny/releases/download/$DENY_VERSION/$name.tar.gz"
+          echo "$DENY_SHA256  deny.tar.gz" | sha256sum -c -
+          tar -xzf deny.tar.gz
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+      - name: Advisories, licences, bans and sources
+        working-directory: engine
+        run: cargo-deny --locked check
+
+  # All reachable history, with every finding redacted in the log. .gitleaks.toml lists the
+  # made-up keys of the tests.
+  secrets:
+    name: secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: "8.30.1"
+      GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks, checked against its sha256
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_VERSION/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "$GITLEAKS_SHA256  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+      - name: Scan
+        run: '"$RUNNER_TEMP/gitleaks" git --config .gitleaks.toml --redact --no-banner --log-opts=--all .'
 
   # The real install.sh in fresh images, as a first-time user runs it: what it says when
   # the build tools are missing, the install, the shared libraries, `parley doctor` with
@@ -62,7 +164,9 @@ jobs:
       matrix:
         image: ["debian:stable", "ubuntu:24.04", "fedora:latest"]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install and check
         run: bash .github/linux-install-check.sh "$GITHUB_WORKSPACE"
 
@@ -72,18 +176,21 @@ jobs:
     continue-on-error: true
     timeout-minutes: 90
     env:
-      # A latency ceiling in the tests is stretched by this much here (tests/common, `slow`):
-      # process starts on the runner take several times as long as on a Mac. Floors, order
-      # and content are never stretched.
+      # Latency ceilings stretch by this factor (see the test job): process starts on this
+      # runner take several times as long as on a Mac.
       PARLEY_TEST_SLOW: "1.5"
     defaults:
       run:
         working-directory: engine
         shell: bash
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master, 2026-11-15
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: engine
       - name: Build
@@ -124,7 +231,8 @@ jobs:
             echo "| $name | $result | ${passed:-?} | ${failed:-?} | $(( $(date +%s) - began )) |" >> "$results/summary.md"
             grep -E "^test .* \.\.\. FAILED$" "$results/$name.txt" | sed -E "s/^test (.*) \.\.\. FAILED$/$name: \1/" >> "$results/failed.txt" || true
           }
-          one unit --bins
+          # The engine's own unit tests (the two other programs have none).
+          one unit --bin parley
           for f in tests/*.rs; do
             t=$(basename "$f" .rs)
             one "tests/$t" --test "$t" -- --test-threads=4
@@ -164,7 +272,7 @@ jobs:
             [ -f "$log" ] && cp "$log" "$GITHUB_WORKSPACE/results/logs/$(basename "$(dirname "$(dirname "$log")")").log"
           done
           true
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ always() }}
         with:
           name: windows-results

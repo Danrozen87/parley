@@ -776,7 +776,7 @@ impl Speaker {
     }
 }
 
-/// The waiting loop: played softly and seamlessly while Claude works, on headphones only (a
+/// The waiting loop: played softly, over and over, while Claude works, on headphones only (a
 /// microphone would hear it from a loudspeaker). It fades out whenever the user or parley's
 /// voice needs the floor, and back in when it is free.
 pub struct Bed {

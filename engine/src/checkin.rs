@@ -2,7 +2,7 @@
 //!
 //! One fixed sentence heard every minute of a long task stops meaning anything, and it
 //! sounds like nobody is there. So the check-in is written for its moment by the second
-//! model of the fast lane (lane.rs), from what is really going on: what the user asked for,
+//! model of the fast lane (lane.rs), from what is going on: what the user asked for,
 //! what Claude last said aloud, its latest steps, how long it has been. It is asked for a
 //! couple of seconds before it is due, and a line that is not in hand when it is due is not
 //! waited for: the check-in then comes from a pool of plain sentences instead, chosen by how

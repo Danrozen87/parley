@@ -11,7 +11,7 @@ export type Strip = {
 }
 
 /** Spoken words on their way to Claude, oldest first: the words, and how they wait (steer, queued, prompt, sent). */
-export type Pending = { id: string; text: string; kind: string }[]
+export type Pending = { id: string; text: string; kind: string; at?: number }[]
 
 /** What `parley fleet line <session>` says: the sessions open, and this one's place among them. */
 export type Fleet = { count: number; segment: string; front: boolean; standby: boolean; asleep: string }

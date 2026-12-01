@@ -119,7 +119,7 @@ fn a_question_for_a_project_nobody_has_open_is_looked_into_read_only_and_its_ans
 
     // Started in the project's own folder, able only to read, with the request on stdin.
     wait_for("the job", || !w.read("job.stdin").is_empty());
-    assert_eq!(w.read("job.cwd").trim(), p.shop.display().to_string());
+    assert_eq!(w.read("job.cwd").trim(), World::plain(&p.shop));
     assert_eq!(w.read("job.stdin"), format!("{REQUEST}\n"));
     let args = w.read("job.args");
     for flag in [
@@ -209,9 +209,9 @@ fn a_name_nobody_knows_or_trusts_or_that_two_folders_share_is_asked_back_never_g
     wait_for("the receipt", || mock.spoken().len() >= 4);
     assert_eq!(mock.spoken()[3], "Looking into it in Home notes.");
     wait_for("the job", || !w.read("job.stdin").is_empty());
-    assert_eq!(w.read("job.cwd").trim(), p.home_notes.display().to_string());
+    assert_eq!(w.read("job.cwd").trim(), World::plain(&p.home_notes));
     assert_eq!(w.read("job.stdin"), "what's on the todo list?\n");
-    assert!(!w.read("job.cwd").contains(&p.drafts.display().to_string()) && !w.read("job.cwd").contains(&p.lab_notes.display().to_string()));
+    assert!(!w.read("job.cwd").contains(&World::plain(&p.drafts)) && !w.read("job.cwd").contains(&World::plain(&p.lab_notes)));
     wait_long("its answer", || mock.spoken().len() >= 5);
 
     // Without a question asked, words without the name are dropped as before.
@@ -293,7 +293,7 @@ fn asked_in_a_sessions_own_listener_the_job_is_kept_in_that_sessions_record() {
     assert_eq!((out.code, out.stderr.as_str()), (0, ""), "nothing for this session: {}", w.log());
     wait_long("the answer", || mock.spoken().len() >= 3);
     assert_eq!(mock.spoken(), ["Done.", "Looking into it in Shop.", "Shop: The test run timed out on the payment mock; the code itself is fine."]);
-    assert_eq!(w.read("job.cwd").trim(), shop.display().to_string());
+    assert_eq!(w.read("job.cwd").trim(), World::plain(&shop));
     let record = w.read(&format!("state/{SID}.record"));
     for kept in [
         format!("\"text\":\"{said}\",\"route\":\"job\""),

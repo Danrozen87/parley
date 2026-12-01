@@ -1,0 +1,7 @@
+#!/bin/sh
+# Run every check before a push. Opt in once per clone:
+#
+#   git config core.hooksPath scripts/hooks
+#
+# `git push --no-verify` skips it for one push.
+exec "$(git rev-parse --show-toplevel)/scripts/check.sh"

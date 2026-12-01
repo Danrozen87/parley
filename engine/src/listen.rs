@@ -1580,7 +1580,7 @@ pub fn converse(st: &Session, cfg: &Cfg, mode: Mode, say: Option<String>, brief:
 
 /// The floor, opened for a question of parley's own: one of Claude Code's prompts read
 /// aloud, and one spoken answer at a time. The microphone is this process's for as long as
-/// the floor exists, and no name is needed: whoever is asked may simply answer.
+/// the floor exists, and no name is needed: whoever is asked answers.
 pub struct Floor<'a> {
     st: &'a Session,
     cfg: &'a Cfg,

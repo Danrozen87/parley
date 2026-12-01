@@ -1,0 +1,12 @@
+# The secret scan (.github/workflows/ci.yml, job `secrets`) uses gitleaks' own rules plus
+# this one exception: the made-up keys the tests write into a test config and send to the
+# local mock server. None of them has ever been a real key.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Made-up keys in the engine's tests"
+condition = "AND"
+paths = ['''^engine/tests/''']
+regexes = ['''(?i)(sk_abc123def|from-keychain-456|sk-ant-api03-xyz_789|test-key-123|ant-key-789)''']

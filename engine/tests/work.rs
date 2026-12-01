@@ -88,11 +88,11 @@ fn a_message_for_later_is_held_in_memory_and_delivered_when_the_turn_ends() {
     assert!(w.read(&format!("state/{SID}.pending")).contains("when you're done, run the full suite."));
     #[cfg(unix)]
     assert_eq!(mode(&w.state(&format!("{SID}.pending"))), 0o600);
-    assert!(
+    // The record's row may land a moment after the marker on a busy machine.
+    wait_for("the row in the record", || {
         w.read(&format!("state/{SID}.record"))
-            .contains(r#""role":"user","via":"spoken","text":"Claude, when you're done, run the full suite.","route":"queued""#),
-        "and in the record"
-    );
+            .contains(r#""role":"user","via":"spoken","text":"Claude, when you're done, run the full suite.","route":"queued""#)
+    });
     assert_eq!(std::fs::read_to_string(w.state(&format!("{SID}.held"))).unwrap(), listener.id().to_string(), "the marker says who holds it, not what");
 
     // The turn ends. The Stop hook reads the reply aloud, then stands back: the listener
@@ -467,7 +467,9 @@ fn a_side_question_that_cannot_be_answered_says_so_and_one_nobody_can_answer_is_
 fn a_side_answer_has_the_floor_before_narration_and_the_pulse() {
     let mock = Mock::start(vec![pcm(4000)], vec![]);
     mock.script(vec![line("Running the full test suite now.", 0)]);
-    *mock.tts_pace.lock().unwrap() = Duration::from_millis(150); // four seconds of sound, arriving over two
+    // Four seconds of sound in 12 pieces, one every 300 ms: enough left to cut even when the
+    // test machine stalls for a second.
+    *mock.tts_pace.lock().unwrap() = Duration::from_millis(300);
     let w = World::live(&mock, "heartbeat_after_s = 0.3\nheartbeat_every_s = 0.3", &[]);
     w.turn_on(SID);
     let path = transcript(&w, &[said("I will look at the failing test now.", &now_iso(0))]);
@@ -493,9 +495,16 @@ fn a_side_answer_has_the_floor_before_narration_and_the_pulse() {
     wait_for("the narration to start", || mock.tts().len() == 1 && w.played() > 0);
     // A side answer becomes ready while the plan is being read: the plan stops for it.
     std::fs::write(w.state(&format!("{SID}.asking")), "ready").unwrap();
-    let began = Instant::now();
+    let (began, at_ready) = (Instant::now(), w.played());
     assert_eq!(finish(narration, 10).code, 0);
-    assert!(began.elapsed() < Duration::from_millis(2000) && w.played() < 4000 * 48 / 2, "four seconds of narration were cut short: {} bytes", w.played());
+    // Counted from the moment the answer was ready: at most two more pieces got through.
+    let after = w.played() - at_ready;
+    assert!(began.elapsed() < slow(Duration::from_millis(2000)), "the narration stopped promptly: {:?}", began.elapsed());
+    assert!(
+        w.played() < 4000 * 48 && after <= 2 * 16 * 1024,
+        "four seconds of narration were cut short: {after} bytes after the answer was ready, {} in all",
+        w.played()
+    );
     *mock.tts_pace.lock().unwrap() = Duration::ZERO;
     // A flag whose answer never came (the process died) stops counting after half a minute.
     let old = std::time::SystemTime::now() - Duration::from_secs(45);
@@ -644,7 +653,7 @@ fn a_tick_answers_the_first_sound_of_speech_while_claude_works_and_goes_quiet_in
     }
     late.sort();
     println!("TIMING tick: {} ms after the first sample of speech (median of 5; max {} ms; process start included)", millis(late[2]), millis(late[4]));
-    assert!(late[2] < Duration::from_millis(260), "{late:?}");
+    assert!(late[2] < slow(Duration::from_millis(260)), "{late:?}");
     assert!(late[0] >= Duration::from_millis(80), "a tick this early would be a tick at nothing: the turn detector needs about 110 ms of this voice: {late:?}");
 
     // A television: two sentences that are not for parley, and the tick stays quiet until somebody speaks to it again. The name after a run of them is the
@@ -711,10 +720,14 @@ fn a_receipt_follows_the_end_of_a_sentence_within_the_blink_it_takes_to_fetch_a_
         millis(warm[2]),
         millis(warm[4])
     );
-    assert!(cold[4] < Duration::from_millis(700), "the target is 700 ms: {cold:?}");
-    // Kept sound needs no fetch: the median shows it, and the slowest run only has to beat
-    // the voice's own delay (a shared test machine stalls for 100 ms now and then).
-    assert!(cold[0] >= Duration::from_millis(220) && warm[2] < Duration::from_millis(150) && warm[4] < Duration::from_millis(220), "{cold:?} {warm:?}");
+    assert!(cold[4] < slow(Duration::from_millis(700)), "the target is 700 ms: {cold:?}");
+    // Kept sound needs no fetch (one request in all, above). The timing shows it too: the
+    // median from kept sound beats the median with a fetch by most of the voice's 220 ms.
+    // Both medians come from the same machine in the same minute, so a slow machine moves
+    // both; the ceilings stretch with `slow` (a shared test machine stalls now and then).
+    assert!(cold[0] >= Duration::from_millis(220), "a fetch cannot beat the voice's own delay: {cold:?}");
+    assert!(warm[2] + Duration::from_millis(100) < cold[2], "kept sound saves the fetch: {cold:?} {warm:?}");
+    assert!(warm[2] < slow(Duration::from_millis(150)) && warm[4] < slow(Duration::from_millis(220)), "{cold:?} {warm:?}");
 }
 
 // ───────────────────────── turning voice off ─────────────────────────

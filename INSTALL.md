@@ -28,7 +28,7 @@ Parley runs without any accounts. Keys make it sound better and react faster.
 | Setup | What you get | Costs |
 | :-- | :-- | :-- |
 | **No keys** | The Mac's built-in voices (`say`) for speaking. Local whisper.cpp for listening, which the installer can set up (574 MB, needs [Homebrew](https://brew.sh)). Nothing leaves your Mac. | Free |
-| **ElevenLabs key** (recommended) | Natural voices in 90+ languages that start speaking in about a quarter of a second, and fast, accurate transcription. If the network or your credit runs out, Parley falls back to the free setup by itself. | ElevenLabs usage. Create a key at https://elevenlabs.io (account menu, *API keys*). If you restrict the key, allow *Text to Speech*, *Speech to Text* and *Voices (read)*. |
+| **ElevenLabs key** (recommended) | Voices in 90+ languages that start speaking in about a quarter of a second, and ElevenLabs' Scribe for transcription. If the network or your credit runs out, Parley falls back to the free setup by itself. | ElevenLabs usage. Create a key at https://elevenlabs.io (account menu, *API keys*). If you restrict the key, allow *Text to Speech*, *Speech to Text* and *Voices (read)*. |
 | **Anthropic key** too (optional) | A short line within about a second of your last word that says back what it understood, step announcements rephrased in your language, and faster answers to side questions. Nothing depends on it: without one, Claude itself says what it understood and what it is doing, and side questions are answered through your Claude subscription. | A few hundred tokens of Claude Haiku per line, billed to that key. Create a key at https://console.anthropic.com. This key is separate from your Claude subscription. |
 
 If `ANTHROPIC_API_KEY` is already set in the shell where you run Claude Code, Parley uses it and
@@ -162,8 +162,9 @@ with its default. Changes apply from the next turn, with no restart.
 The microphone is open while voice mode is on. A session's listener closes it after 30 minutes
 without a turn, but the standby (on by default) then keeps it open for every session with voice
 mode on or asleep, for up to eight hours after you last used Parley; `parley off` closes it, and
-`standby = off` keeps it closed between listeners. With ElevenLabs, everything said while Parley listens goes to ElevenLabs to be transcribed,
-including speech that turns out not to be meant for Claude. With an Anthropic key, what you said
+`standby = off` keeps it closed between listeners. With ElevenLabs, everything said while
+Parley listens goes to ElevenLabs to be transcribed, including speech that turns out not to be
+meant for Claude. With an Anthropic key, what you said
 to Claude and short descriptions of Claude's tool calls go to Anthropic under that key. A "by the
 way" question goes to Anthropic together with the recent part of the session: under your key if
 you have one, otherwise through your own Claude Code login. Follow in VS Code sends nothing

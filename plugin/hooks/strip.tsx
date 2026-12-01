@@ -127,10 +127,41 @@ async function onItsWay($: EngineInterface, base: string): Promise<Pending> {
     return lines
       .map(line => JSON.parse(line) as { id?: string; text?: string; kind?: string; at?: number })
       .filter(e => e.text && now - (e.at ?? 0) < 3_600_000)
-      .map(e => ({ id: e.id ?? '', text: e.text ?? '', kind: e.kind ?? '' }))
+      .map(e => ({ id: e.id ?? '', text: e.text ?? '', kind: e.kind ?? '', at: e.at ?? 0 }))
   } catch {
     return []
   }
+}
+
+// Words handed to Claude while it works reach it as a hook's feedback, which Claude Code
+// draws as a bare "hook feedback" row without the words. So the strip adds a row of its
+// own with them, once, the moment they are handed over: a notice the model never reads
+// (it has the words already). Kept by id for as long as this add-on is loaded; an entry
+// older than a minute was handed over before that, and is not said again.
+const noted = new Set<string>()
+const NOTE_FRESH_MS = 60_000
+
+async function noteHandedOver($: EngineInterface, waiting: Pending): Promise<Pending> {
+  const now = await $.clock.now()
+
+  for (const item of waiting) {
+    if (item.kind !== 'sent' || noted.has(item.id) || now - (item.at ?? 0) > NOTE_FRESH_MS) {
+      continue
+    }
+
+    noted.add(item.id)
+
+    try {
+      await $.session.append({ message: { type: 'system', content: [{ type: 'text', text: `\u{1F399} ${item.text}` }] } })
+    } catch {
+      // Refused or not offered by this Claude Code: the grey message stays as it was.
+      noted.delete(item.id)
+      return waiting
+    }
+  }
+
+  // Once it stands in the conversation it is no longer on its way.
+  return waiting.filter(item => item.kind !== 'sent' || (!noted.has(item.id) && now - (item.at ?? 0) <= NOTE_FRESH_MS))
 }
 
 // Voice mode went off by voice, which can happen by mistake: for ten minutes the strip
@@ -183,7 +214,7 @@ async function look($: EngineInterface): Promise<void> {
 
   await showRecap($, base, now)
 
-  const waiting = await onItsWay($, base)
+  const waiting = await noteHandedOver($, await onItsWay($, base))
   const shown = await read($, pending)
 
   if (waiting.length !== shown.length || waiting.some((e, i) => e.id !== shown[i]?.id || e.kind !== shown[i]?.kind)) {

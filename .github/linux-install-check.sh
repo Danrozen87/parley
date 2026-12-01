@@ -36,6 +36,7 @@ inst() {
     dnf) dnf install -y -q "$@" >/dev/null ;;
   esac
 }
+# shellcheck source=/dev/null
 . /etc/os-release
 echo "==> $PRETTY_NAME ($fam)"
 

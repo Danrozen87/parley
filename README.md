@@ -1,5 +1,7 @@
 # Parley
 
+[![ci](https://github.com/Danrozen87/parley/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Danrozen87/parley/actions/workflows/ci.yml)
+
 Hands-free voice for Claude Code. You talk, Claude works, and the outcome is read back to
 you. No push-to-talk, no window to click, and you can still type whenever you like.
 
@@ -19,8 +21,9 @@ you. No push-to-talk, no window to click, and you can still type whenever you li
     You:     "No, we can turn voice off now."
     Claude:  "Okay, voice is off. Talk soon."               (and the microphone is released)
 
-One native binary of about 2 MB, four direct dependencies (two more on Windows), no Python,
-no system service, no model held in memory. English, Swedish, German, French and Spanish.
+One native binary of about 2 MB, four direct dependencies (on Windows, two Windows crates
+replace `libc`), no Python, no system service, no model held in memory. English, Swedish,
+German, French and Spanish.
 The manual, with what to say for what: https://danrozen87.github.io/parley/
 
 ## Install
@@ -78,7 +81,7 @@ last word, and words the step announcements.
 | The got-it sound | Your words are on their way to Claude. |
 | Falling two-note chime | The open floor has closed. Start with "Claude" from here on. |
 | The did-not-receive sound | Something failed. A spoken explanation follows if it matters. |
-| "The tests are still running, about two minutes in." | A check-in while Claude works in silence: after 20 s, then about once a minute (`heartbeat_after_s`, `heartbeat_every_s`, `heartbeat_say_every`). Written for the moment by the small model, or a plain line when its words are not ready (`checkin = fixed` keeps to the plain lines). `waiting = loop` or `pulse` adds a soft sound in between. |
+| "The tests are still running, about two minutes in." | A check-in while Claude works in silence: after 20 s, then every 75 s (`heartbeat_after_s`, `heartbeat_every_s`, `heartbeat_say_every`). Written for the moment by the small model, or a plain line when its words are not ready (`checkin = fixed` keeps to the plain lines). `waiting = loop` or `pulse` adds a soft sound in between. |
 | "Claude wants your go-ahead for this: ... Okay?" | A permission prompt. Answer aloud, or use the keyboard as before. |
 | A very short high tick as you start talking | Claude is working and you were heard. What you say is being sorted. |
 
@@ -431,8 +434,8 @@ never taken.
 
 ## What has been verified, and what has not
 
-**By the test suite** (`cd engine && cargo test --release`; 371 tests, about three minutes,
-and three more run by hand against the real small model):
+**By the test suite** (`cd engine && cargo test --release`; 372 tests, about three minutes,
+and two more run by hand against the real small model):
 it passes on macOS on Apple Silicon. CI runs it on macOS and Linux, and on Windows without
 failing the run; the engine and every test compile for `x86_64-pc-windows-msvc`. The
 end-to-end tests run the real binary as Claude Code does, with recorded audio as the
@@ -495,12 +498,13 @@ its only tools and created nothing.
 | Nothing is spoken | `parley say hello`, then `parley log`. |
 | `/parley` does nothing | `claude plugin list` should show parley; run `bash install.sh` again. |
 
-## Development
+## Development and contributing
 
-    cd engine
-    cargo test --release                            # the whole suite
-    cargo test --release route:: -- --nocapture     # with the corpus report
-    cargo build --release
+[CONTRIBUTING.md](CONTRIBUTING.md) has the setup, the checks, how the tests run without
+hardware and the rules a change keeps. Security problems: [SECURITY.md](SECURITY.md).
+
+    scripts/check.sh                                          # every check CI runs
+    cd engine && cargo test --release route:: -- --nocapture  # the sorting corpus report
 
 About 21,000 lines of Rust in `engine/src`, one job per file: `hooks.rs` (the Claude Code
 events), `listen.rs` (speak, hear, hand over), `route.rs` (who a sentence is for), `lane.rs`
@@ -513,10 +517,6 @@ sessions and projects), `follow.rs` (VS Code), `doctor.rs` (the commands), and `
 `serde_json`, `tungstenite`, `libc` (macOS and Linux), and on Windows `windows-sys` and
 `windows`, both already in the tree through `native-tls` and `cpal`. `engine/launcher` is
 the windowed program Windows hands a `parley://` click to.
-
-`PARLEY_MIC_FILE` and `PARLEY_SPK_FILE` replace the microphone and speaker with files, and
-`PARLEY_INPUTS` the list of microphones; that is how the tests run without hardware. They
-never reach a real speaker, `say`, `claude`, VS Code or the Keychain.
 
 ## Credit
 

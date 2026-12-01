@@ -1520,8 +1520,9 @@ fn mic_switch(folded: &str) -> Option<Local> {
         return None;
     }
     match way {
-        "av" | "off" | "aus" => Some(Local::MicOff),
-        "pa" | "on" | "an" => Some(Local::MicOn),
+        // "Av" and "på" are over in a blink, and come back as "a", "af", "of", "po".
+        "av" | "off" | "aus" | "a" | "af" | "of" | "ave" => Some(Local::MicOff),
+        "pa" | "on" | "an" | "po" | "paa" | "pau" => Some(Local::MicOn),
         _ => None,
     }
 }
@@ -2765,7 +2766,7 @@ mod tests {
 
     #[test]
     fn the_microphone_is_switched_in_loose_wording_too() {
-        for off in ["Slå mick av.", "Myck av.", "Stäng av micken", "Claude, slå av mikrofonen", "turn my mike off", "Mikro bitte aus"] {
+        for off in ["Slå mick av.", "Myck av.", "Mick A.", "Mic af", "Stäng av micken", "Claude, slå av mikrofonen", "turn my mike off", "Mikro bitte aus"] {
             assert_eq!(local(off), Some(Local::MicOff), "{off}");
         }
         for on in ["Slå på micken", "Slå mick på", "Mikro an", "switch the mic on please"] {

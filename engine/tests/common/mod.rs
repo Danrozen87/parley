@@ -531,6 +531,17 @@ sleep 1",
         std::fs::canonicalize(dir).unwrap()
     }
 
+    /// A folder as a program started in it reports it. On Windows `canonicalize` (in
+    /// `project`) gives the verbatim form, `\\?\D:\...`, but a process started there sees
+    /// its folder as `D:\...`; a CI run on Windows showed exactly that for the jobs tests.
+    pub fn plain(path: &Path) -> String {
+        let shown = path.display().to_string();
+        match shown.strip_prefix(r"\\?\") {
+            Some(rest) if cfg!(windows) && !rest.starts_with(r"UNC\") => rest.to_string(),
+            _ => shown,
+        }
+    }
+
     pub fn run_in(&self, dir: &Path, args: &[&str]) -> Out {
         let child = Command::new(env!("CARGO_BIN_EXE_parley"))
             .args(args)

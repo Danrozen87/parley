@@ -14,10 +14,8 @@ container, which has no sound card. If you try it, `parley doctor` is where to s
 - **The installer:** `.github/linux-install-check.sh` runs `install.sh` in fresh Debian,
   Ubuntu and Fedora images, as a first-time user would. It checks the message for missing
   build tools, the install, the shared libraries, `parley doctor` with files for the sound
-  devices, the link handler and `parley doctor --report`. On a Mac, in Debian 13, only the
-  first step was seen to pass (the message naming
-  `sudo apt install build-essential pkg-config libasound2-dev libssl-dev curl`). Then Docker
-  stopped. The full check runs in CI. A run of it had not been seen when this was written.
+  devices, the link handler and `parley doctor --report`. CI runs it on every push to
+  `main`; it passed in all three images for 2.9.1 (1 December 2026).
 - **Never tried:** sound through PipeWire or PulseAudio on a real desktop, headsets,
   espeak-ng speaking aloud, the GNOME or KDE keyring through `secret-tool`, clicks on the
   strip's links in a real terminal, Arch Linux.

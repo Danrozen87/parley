@@ -674,7 +674,7 @@ dependencies = [
 
 [[package]]
 name = "parley"
-version = "2.9.1"
+version = "2.9.2"
 dependencies = [
  "cpal",
  "libc",

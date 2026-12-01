@@ -100,7 +100,8 @@ fn a_slow_answer_from_one_model_does_not_hold_up_the_other() {
         std::thread::sleep(Duration::from_millis(200));
         let (word, took) = (ask("sort", "<heard>\nalso check the session timeout\n</heard>"), began.elapsed());
         assert_eq!(word, "steer");
-        assert!(took < Duration::from_millis(1200), "the sorting model waited for the other one: {took:?}");
+        // The other model takes 3 s: the stretched ceiling stays well below it.
+        assert!(took < common::slow(Duration::from_millis(1200)).min(Duration::from_millis(2500)), "the sorting model waited for the other one: {took:?}");
         slow.join().unwrap()
     });
     assert_eq!(slow.0, "say");

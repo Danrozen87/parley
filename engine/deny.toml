@@ -1,0 +1,46 @@
+# cargo-deny: the dependency check in CI (job `dependencies`) and in scripts/check.sh.
+# https://embarkstudios.github.io/cargo-deny/
+
+[graph]
+# The platforms parley builds for, so that the Windows-only crates are checked too.
+targets = [
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+]
+
+# Security advisories from the RustSec database. A crate with a known vulnerability, or one
+# that is unmaintained or yanked, fails the check until it is updated or the advisory is
+# listed under `ignore` with the reason.
+[advisories]
+unmaintained = "all"
+yanked = "deny"
+ignore = []
+
+# Licences that may be shipped in an MIT-licensed program.
+[licenses]
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+confidence-threshold = 0.9
+
+[bans]
+# Two versions of one crate are reported, not failed. Today that is `syn` 2 and 3, pulled
+# in by tungstenite, native-tls and the Windows crates; parley cannot choose for them.
+multiple-versions = "warn"
+wildcards = "deny"
+
+# Crates come from crates.io only: no git repositories, no other registries.
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

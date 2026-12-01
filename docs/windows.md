@@ -2,22 +2,27 @@
 
 **macOS is supported. Windows is experimental: parley has not yet been run by a person on a
 Windows PC.** Every part has a Windows implementation, written from Microsoft's
-documentation. It compiles, and its tests run on GitHub's `windows-latest` machines. That is
-all that has been verified. If you try it, `parley doctor` is where to start, and
-`parley doctor --report` writes the file to attach to an issue.
+documentation. It compiles, and its tests and its installer run on GitHub's
+`windows-latest` machines. Nothing more has been verified. If you try it, `parley doctor`
+is where to start, and `parley doctor --report` writes the file to attach to an issue.
 
 ## What has been checked, and what has not
 
 - **Compiles:** the engine, the launcher and every test, for `x86_64-pc-windows-msvc`.
-- **CI on windows-latest:** the last run that was looked at (on an older commit than 2.7.0)
-  passed every unit test. 9 end-to-end tests failed. All 9 have been looked at since. Two
-  were real bugs that Windows would have shown in use: a flag file rewritten empty kept its
-  old time, and one lock was taken on the data file it guards. Both are fixed. The rest were
-  a test harness that hung up abruptly, and two time limits that the slow runner missed by
-  2 to 12 percent. A CI run with these fixes had not been seen when this was written.
-- **Installers:** `install.ps1` and `uninstall.ps1` were parsed by PowerShell 7 in a
-  container (an earlier version). CI now runs `install.ps1` on the runner, then
-  `parley doctor` and `parley doctor --report`. Neither has been run on a PC.
+- **CI on windows-latest:** the run for 2.9.1 (1 December 2026) passed every unit test and
+  11 of the 13 test files. The four failures were in the tests, not in parley. Three tests
+  in `tests/jobs.rs` compared the folder a job ran in with the form Windows gives a
+  canonical path (`\\?\D:\...`), while the job itself reports `D:\...`. One pulse test in
+  `tests/e2e.rs` read one sound, written to the speaker file in two pieces, as two sounds.
+  Both are fixed in the tests (`World::plain`, and `bursts` in `tests/e2e.rs`). A Windows
+  run with these fixes has not been seen yet, and the parts of those three jobs tests after
+  the folder check have never run on Windows. An earlier run found two real bugs (a flag
+  file rewritten empty kept its old time, and one lock was taken on the data file it
+  guards); both are fixed.
+- **Installers:** in the same run, `install.ps1` installed parley on the runner, and
+  `parley doctor` and `parley doctor --report` ran: the Windows voice spoke, and the
+  `parley://` handler was registered. `uninstall.ps1` was only parsed by PowerShell 7. None
+  of them has been run on a PC.
 - **Never observed:** how Claude Code on Windows starts parley's hooks and ends them, and
   whether a background hook's exit code wakes Claude (`asyncRewake`). Parley depends on both.
 - **Never tried with hardware:** microphones and speakers through WASAPI, the Windows voice

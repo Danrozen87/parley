@@ -83,8 +83,9 @@
 # job_minutes = 10                         # a question with no answer by then is given up on
 
 # ── While Claude works ────────────────────────────────────────────────────────────────
-# The two spoken lines are written by a small fast model and need an Anthropic key. Without
-# one they are simply off; the pulse still plays. `parley setup` stores the key.
+# The acknowledgement and the step lines (ack, narrate_tools) are written by a small fast
+# model and need an Anthropic key. Without one those two are off; the check-ins still come.
+# `parley setup` stores the key.
 # anthropic_key     = sk-ant-...           # or keep it out of this file:
 # anthropic_key_cmd = security find-generic-password -s parley -a anthropic -w
 # anthropic_base    = https://api.anthropic.com
@@ -97,11 +98,12 @@
 #                                         #   needs you (decisions, blockers, results, Claude's own lines);
 #                                         #   normal = also a check-in after a long silence, and a step when the
 #                                         #   small model finds it worth hearing; high = every step
-# heartbeat         = on                   # a quiet two-note pulse while Claude works in silence
-# heartbeat_after_s = 20                   # how long the silence lasts before the first pulse
-# heartbeat_every_s = 25                   # and between one pulse and the next
-# heartbeat_say_every = 3                  # the first pulse of a turn and every 3rd after it is
-#                                          # said in words; 0 = beeps only
+# heartbeat         = on                   # check-ins while Claude works in silence
+# heartbeat_after_s = 20                   # how long the silence lasts before the first one
+# heartbeat_every_s = 25                   # and between one and the next
+# heartbeat_say_every = 3                  # the first of a turn and every 3rd after it is said in
+#                                          # words; the others are the `waiting` sound below, if
+#                                          # any. 0 = never in words
 # checkin           = live                 # what those words are. live = a sentence the fast lane's small model
 #                                          # writes for the moment, from what Claude asked for, its last steps and
 #                                          # how long it has been, in your language ("The tests are still running,

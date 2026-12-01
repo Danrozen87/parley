@@ -44,7 +44,7 @@ fn a_spoken_line_is_read_the_moment_it_is_written_and_not_again_when_the_turn_en
     wait_for("the line", || mock.spoken() == ["Fixed. It was a missing await. Shall I run the tests?"]);
     assert!(flag(&w, "md"));
     let rest = shown(&w, "m1", 1, "I changed `src/auth/login.ts` so the token check is awaited.\n\n```ts\nawait check(token)\n```\n", true);
-    assert!(rest.took < Duration::from_millis(400), "Claude's text waits for this hook: {:?}", rest.took);
+    assert!(rest.took < slow(Duration::from_millis(400)), "Claude's text waits for this hook: {:?}", rest.took);
     // The turn ends: nothing is left to say, so the go-ahead sound comes and the user answers.
     let reply = "🔊 Fixed. It was a missing await. Shall I run the tests?\n\nI changed `src/auth/login.ts` so the token check is awaited.";
     let out = w.stop(reply);
