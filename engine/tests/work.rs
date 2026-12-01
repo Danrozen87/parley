@@ -491,20 +491,28 @@ fn a_side_answer_has_the_floor_before_narration_and_the_pulse() {
     std::fs::remove_file(w.state(&format!("{SID}.asking"))).unwrap();
     std::fs::remove_file(w.state(&format!("{SID}.work"))).unwrap(); // retire the pulse for the rest of this test
     wait_for("the companion to leave", || w.companion(SID).is_none());
-    let narration = w.spawn(&["hook"], &event("PreToolUse", json!({ "tool_name": "Bash", "transcript_path": path })));
-    wait_for("the narration to start", || mock.tts().len() == 1 && w.played() > 0);
-    // A side answer becomes ready while the plan is being read: the plan stops for it.
-    std::fs::write(w.state(&format!("{SID}.asking")), "ready").unwrap();
-    let (began, at_ready) = (Instant::now(), w.played());
-    assert_eq!(finish(narration, 10).code, 0);
-    // Counted from the moment the answer was ready: at most two more pieces got through.
-    let after = w.played() - at_ready;
-    assert!(began.elapsed() < slow(Duration::from_millis(2000)), "the narration stopped promptly: {:?}", began.elapsed());
-    assert!(
-        w.played() < 4000 * 48 && after <= 2 * 16 * 1024,
-        "four seconds of narration were cut short: {after} bytes after the answer was ready, {} in all",
-        w.played()
-    );
+    // On a machine too busy to look in time, the four seconds are over before the answer can
+    // be made ready: that round says nothing about stopping, so it is run again.
+    let whole = 4000 * 48;
+    for round in 1.. {
+        let (said, before) = (mock.tts().len(), w.played());
+        let narration = w.spawn(&["hook"], &event("PreToolUse", json!({ "tool_name": "Bash", "transcript_path": path })));
+        wait_for("the narration to start", || mock.tts().len() == said + 1 && w.played() > before);
+        // A side answer becomes ready while the plan is being read: the plan stops for it.
+        std::fs::write(w.state(&format!("{SID}.asking")), "ready").unwrap();
+        let (began, at_ready) = (Instant::now(), w.played() - before);
+        assert_eq!(finish(narration, 10).code, 0);
+        let heard = w.played() - before;
+        if at_ready >= whole && round < 4 {
+            std::fs::remove_file(w.state(&format!("{SID}.asking"))).unwrap();
+            continue;
+        }
+        // Counted from the moment the answer was ready: at most two more pieces got through.
+        let after = heard - at_ready;
+        assert!(began.elapsed() < slow(Duration::from_millis(2000)), "the narration stopped promptly: {:?}", began.elapsed());
+        assert!(heard < whole && after <= 2 * 16 * 1024, "four seconds of narration were cut short: {after} bytes after the answer was ready, {heard} in all");
+        break;
+    }
     *mock.tts_pace.lock().unwrap() = Duration::ZERO;
     // A flag whose answer never came (the process died) stops counting after half a minute.
     let old = std::time::SystemTime::now() - Duration::from_secs(45);
