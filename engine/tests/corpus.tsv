@@ -1,0 +1,236 @@
+# label	kind	lang	what the recogniser wrote
+# Labels: ignore arm steer queue aside stop. Kinds: explicit natural stt bg. See route.rs for the test that reads this.
+steer	explicit	en	Claude, use Postgres instead.
+steer	explicit	en	Claude, also check the session timeout.
+steer	explicit	en	Hey Claude, skip the migration for now.
+steer	explicit	en	Claude, the tests live in the tests folder.
+steer	explicit	en	Okay Claude, use the staging database.
+steer	explicit	sv	Claude, använd Postgres i stället.
+steer	explicit	sv	Claude, kolla också session-timeouten.
+steer	explicit	sv	Hej Claude, hoppa över migreringen.
+steer	explicit	sv	Claude, testerna ligger i mappen tests.
+steer	explicit	de	Claude, nimm stattdessen Postgres.
+steer	explicit	de	Hey Claude, prüf auch das Timeout.
+steer	explicit	fr	Claude, utilise plutôt Postgres.
+steer	explicit	fr	Claude, vérifie aussi le délai de session.
+steer	explicit	es	Claude, usa Postgres en su lugar.
+steer	explicit	es	Oye Claude, revisa también el timeout.
+stop	explicit	en	Claude, stop.
+stop	explicit	en	Claude, wait.
+stop	explicit	en	Claude, hold on.
+stop	explicit	en	Hey Claude, stop!
+stop	explicit	en	Claude, pause.
+stop	explicit	en	Claude, stop please.
+stop	explicit	sv	Claude, vänta.
+stop	explicit	sv	Claude, stopp.
+stop	explicit	sv	Claude, vänta lite.
+stop	explicit	sv	Claude, avbryt.
+stop	explicit	sv	Hej Claude, sluta.
+stop	explicit	de	Claude, stopp.
+stop	explicit	de	Claude, warte mal.
+stop	explicit	de	Claude, halt.
+stop	explicit	fr	Claude, arrête.
+stop	explicit	fr	Claude, attends.
+stop	explicit	es	Claude, para.
+stop	explicit	es	Claude, espera.
+queue	explicit	en	Claude, when you're done, run the full test suite.
+queue	explicit	en	Claude, after this, update the changelog.
+queue	explicit	en	Claude, when you are finished, commit the changes.
+queue	explicit	en	Claude, once you're done, write a summary.
+queue	explicit	en	Claude, run the linter afterwards.
+queue	explicit	en	Claude, update the README when you're done.
+queue	explicit	sv	Claude, när du är klar, kör alla tester.
+queue	explicit	sv	Claude, efter det här, uppdatera ändringsloggen.
+queue	explicit	sv	Claude, när du är färdig, gör en commit.
+queue	explicit	sv	Claude, kör lintern efteråt.
+queue	explicit	sv	Claude, uppdatera README sen.
+queue	explicit	de	Claude, wenn du fertig bist, lass die Tests laufen.
+queue	explicit	de	Claude, danach bitte den Changelog aktualisieren.
+queue	explicit	fr	Claude, quand tu as fini, lance les tests.
+queue	explicit	fr	Claude, ensuite, mets à jour le journal.
+queue	explicit	es	Claude, cuando termines, ejecuta las pruebas.
+queue	explicit	es	Claude, después, actualiza el registro de cambios.
+aside	explicit	en	By the way, what does the retry helper do?
+aside	explicit	en	Quick question, which port is the dev server on?
+aside	explicit	en	By the way, how many tests do we have?
+aside	explicit	en	Claude, by the way, what was the name of that function?
+aside	explicit	en	Quick question: is the database Postgres or SQLite?
+aside	explicit	en	Side question, what branch are we on?
+aside	explicit	sv	Förresten, vilken databas använder vi?
+aside	explicit	sv	En snabb fråga, vad heter funktionen som läser konfigurationen?
+aside	explicit	sv	Förresten, hur många tester har vi?
+aside	explicit	sv	Snabb fråga, vilken port kör servern på?
+aside	explicit	sv	Claude, förresten, vad hette den filen?
+aside	explicit	de	Übrigens, welche Version läuft gerade?
+aside	explicit	de	Kurze Frage, auf welchem Port läuft der Server?
+aside	explicit	fr	Au fait, quel port utilise le serveur ?
+aside	explicit	fr	Petite question, combien de tests avons-nous ?
+aside	explicit	es	Por cierto, ¿qué rama estamos usando?
+aside	explicit	es	Una pregunta rápida, ¿en qué puerto corre el servidor?
+arm	explicit	en	Claude.
+arm	explicit	en	Claude?
+arm	explicit	en	Hey Claude.
+arm	explicit	sv	Claude!
+arm	explicit	sv	Hej Claude.
+steer	natural	en	Claude can you also add a test for the empty case
+steer	natural	en	Claude, um, actually use the other config file
+steer	natural	en	So Claude, don't touch the lock file.
+steer	natural	en	Claude please revert that last change
+steer	natural	en	Use the smaller model instead, Claude.
+steer	natural	en	Claude, what you just did broke the build, undo it
+steer	natural	en	Claude I think the bug is in the parser, look there first
+steer	natural	en	Claude, stop the dev server and start it again
+steer	natural	en	Claude, wait for the build to finish before deploying
+steer	natural	en	Claude, could you rename that function to parse_config
+steer	natural	sv	Claude kan du lägga till ett test för det tomma fallet
+steer	natural	sv	Claude, alltså, använd den andra konfigurationsfilen
+steer	natural	sv	Claude snälla ångra den senaste ändringen
+steer	natural	sv	Använd den mindre modellen i stället, Claude.
+steer	natural	sv	Claude, jag tror buggen ligger i parsern, börja där
+steer	natural	sv	Claude, rör inte låsfilen
+steer	natural	de	Claude kannst du auch einen Test für den leeren Fall schreiben
+steer	natural	de	Claude, fass die Lock-Datei nicht an.
+steer	natural	fr	Claude, est-ce que tu peux ajouter un test pour le cas vide
+steer	natural	fr	Claude, ne touche pas au fichier de verrouillage.
+steer	natural	es	Claude, ¿puedes añadir una prueba para el caso vacío?
+steer	natural	es	Claude, no toques el archivo de bloqueo.
+stop	natural	en	Claude stop
+stop	natural	en	Claude, stop right there.
+stop	natural	en	Claude, no, wait.
+stop	natural	en	Okay Claude, hang on.
+stop	natural	en	Claude, stop everything.
+stop	natural	en	Claude, wait a second.
+stop	natural	sv	Claude vänta
+stop	natural	sv	Claude, nej, stopp.
+stop	natural	sv	Claude, vänta en sekund.
+stop	natural	sv	Claude, stanna.
+queue	natural	en	Claude, do the README later.
+queue	natural	en	Claude, when you're done with that, also bump the version
+queue	natural	en	Claude, also bump the version when you're finished
+queue	natural	en	Claude, once you are done could you open a pull request
+queue	natural	en	Claude, deploy it after that
+queue	natural	sv	Claude, när du är klar med det, höj versionen också
+queue	natural	sv	Claude, fixa README senare.
+queue	natural	sv	Claude, gör en pull request efter det
+aside	natural	en	By the way what's the name of the config struct again
+aside	natural	en	Quick question, did the tests pass last time?
+aside	natural	en	Just curious, how long has this been running?
+aside	natural	en	Just wondering, which file has the retry logic?
+aside	natural	sv	Förresten vad hette config-strukturen nu igen
+aside	natural	sv	Bara en fråga, gick testerna igenom förra gången?
+steer	stt	en	Cloud, use Postgres instead.
+steer	stt	en	Clawed, also check the session timeout.
+steer	stt	en	Hey cloud run the tests again
+steer	stt	en	Claud, skip the migration.
+steer	stt	en	Klaud, use the other branch.
+steer	stt	en	Okay, hey, Clawed: run the linter.
+steer	stt	en	claude use postgres instead
+steer	stt	en	Cloud, can you run the tests again?
+steer	stt	en	Clode, revert that change.
+steer	stt	sv	Cloud, använd Postgres i stället.
+steer	stt	sv	Klod, kör testerna igen.
+steer	stt	sv	Klaud, hoppa över migreringen.
+steer	stt	sv	claude använd den andra filen
+steer	stt	en	Cloud use Postgres instead
+steer	stt	en	Clawed run the linter again
+stop	stt	en	Cloud, stop.
+stop	stt	en	Clawed, wait!
+stop	stt	en	Cloud stop
+stop	stt	en	claude stop
+stop	stt	en	Klaud, stop.
+stop	stt	en	Cloud wait
+stop	stt	sv	Cloud, vänta.
+stop	stt	sv	Klod, stopp.
+stop	stt	sv	Cloud vänta
+queue	stt	en	Cloud, when you're done, run the tests.
+queue	stt	en	Clawed, after this, update the changelog.
+queue	stt	en	Cloud when you're done run the full suite
+queue	stt	en	claude when youre done run the tests
+queue	stt	sv	Cloud, när du är klar, kör testerna.
+queue	stt	sv	Klod, kör lintern efteråt.
+aside	stt	en	by the way what does the retry helper do
+aside	stt	en	Quick question which port is the dev server on
+aside	stt	en	BTW, how many tests are there?
+aside	stt	sv	förresten vilken databas använder vi
+aside	stt	sv	En snabb fråga vad heter den funktionen
+arm	stt	en	Cloud.
+arm	stt	en	Clawed?
+ignore	bg	en	Cloud providers are raising their prices again this quarter.
+ignore	bg	en	Cloud computing has changed how startups think about infrastructure.
+ignore	bg	en	The cloud bill came in at twice what we budgeted.
+ignore	bg	en	Clawed his way back into the game in the final minutes.
+ignore	bg	en	Claude is getting really good at refactoring large codebases.
+ignore	bg	en	Claude Code shipped a new version last week.
+ignore	bg	en	Claude was trained on a large amount of text.
+ignore	bg	en	I asked Claude about it and it said the same thing.
+ignore	bg	en	So Claude just released a new model, apparently.
+ignore	bg	en	And Claude said that the tests were failing.
+ignore	bg	en	When you're done, come and see me in my office.
+ignore	bg	en	After this, we'll be right back with the weather.
+ignore	bg	en	Wait, what did you just say?
+ignore	bg	en	Stop it, both of you, right now.
+ignore	bg	en	Hold on, I'm getting another call.
+ignore	bg	en	Later that evening the detective returned to the scene.
+ignore	bg	en	Stop.
+ignore	bg	en	Wait!
+ignore	bg	en	I'll call you back when I'm done with this meeting.
+ignore	bg	en	Yeah, no, I think we should push the release to Thursday.
+ignore	bg	en	Can you pick up milk on the way home?
+ignore	bg	en	The quarterly numbers look better than expected.
+ignore	bg	en	Welcome back to the show, today we're talking about databases.
+ignore	bg	en	And that's why Postgres is usually the right default.
+ignore	bg	en	You should use SQLite instead, honestly.
+ignore	bg	en	Run the tests, he said, and everything will be fine.
+ignore	bg	en	Okay, cloud migration is the next item on the agenda.
+ignore	bg	en	Hey, cloud storage is basically free now.
+ignore	bg	en	Let me think, the parser should probably handle empty input.
+ignore	bg	en	Hmm, why is this failing.
+ignore	bg	en	Thanks for watching, see you next time.
+ignore	bg	en	It was Claude Monet who painted the water lilies.
+ignore	bg	en	Subscribe and hit the bell icon.
+ignore	bg	en	Delete everything and start over, that's what I would do.
+ignore	bg	en	Then he said stop, and nobody listened.
+ignore	bg	en	Now, the next thing we need to talk about is pricing.
+ignore	bg	en	Okay so after this we go to lunch.
+ignore	bg	en	Claude can write code in most languages.
+ignore	bg	en	Did Claude really write that whole thing?
+ignore	bg	sv	Molnleverantörerna höjer priserna igen.
+ignore	bg	sv	Claude är riktigt bra på att skriva om kod.
+ignore	bg	sv	Jag frågade Claude och fick samma svar.
+ignore	bg	sv	När du är klar kan du väl komma förbi mitt kontor.
+ignore	bg	sv	Efter det här blir det väder.
+ignore	bg	sv	Vänta, vad sa du nu?
+ignore	bg	sv	Sluta nu, båda två.
+ignore	bg	sv	Stopp!
+ignore	bg	sv	Kan du köpa mjölk på vägen hem?
+ignore	bg	sv	Välkomna tillbaka, i dag pratar vi om databaser.
+ignore	bg	sv	Jag ringer dig sen när mötet är slut.
+ignore	bg	sv	Hmm, varför fungerar inte det här.
+ignore	bg	sv	Kör testerna, sa han, så löser det sig.
+ignore	bg	sv	Senare på kvällen kom de tillbaka.
+ignore	bg	sv	Ja, nej, jag tycker vi skjuter på releasen.
+ignore	bg	de	Die Cloud-Anbieter erhöhen schon wieder die Preise.
+ignore	bg	de	Claude ist wirklich gut im Refactoring.
+ignore	bg	de	Warte, was hast du gerade gesagt?
+ignore	bg	de	Wenn du fertig bist, komm bitte in mein Büro.
+ignore	bg	fr	Claude est vraiment doué pour le refactoring.
+ignore	bg	fr	Attends, qu'est-ce que tu viens de dire ?
+ignore	bg	fr	Quand tu as fini, passe me voir.
+ignore	bg	es	Claude es muy bueno refactorizando.
+ignore	bg	es	Espera, ¿qué acabas de decir?
+ignore	bg	es	Cuando termines, pásate por mi oficina.
+ignore	bg	en	By the way, the meeting has moved to three o'clock.
+aside	bg	en	Quick question, are you coming to dinner on Friday?
+ignore	bg	sv	Förresten, mötet är flyttat till klockan tre.
+arm	explicit	en	By the way.
+arm	stt	en	by the way
+arm	explicit	sv	Förresten.
+aside	natural	en	So, by the way, what are we doing right now?
+aside	stt	en	oh by the way which branch are we on
+steer	natural	en	Claude, by the way, also update the README.
+steer	natural	en	Claude, use Postgres instead, by the way.
+queue	natural	en	Claude, by the way, when you're done, run the linter.
+ignore	bg	en	By the way, I left the keys on the table.
+ignore	bg	en	I was there yesterday, by the way.
+ignore	bg	en	And by the way the game starts at eight.
+ignore	bg	sv	Förresten, jag köpte mjölk.

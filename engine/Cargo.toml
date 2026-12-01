@@ -1,0 +1,59 @@
+[package]
+name = "parley"
+version = "2.9.1"
+edition = "2021"
+license = "MIT"
+description = "Hands-free voice for Claude Code"
+
+# The stand-in for every outside program in the end-to-end tests (fake/main.rs). Built with
+# the engine, never installed: install.sh copies `parley` alone.
+[[bin]]
+name = "parley-fake"
+path = "fake/main.rs"
+test = false
+doc = false
+
+# The small launcher Windows hands a click on the strip's `parley://` links to: a windowed
+# program, so no console flashes, that passes the link to `parley url`. Installed on Windows
+# only (install.ps1); elsewhere it is built and never used.
+[[bin]]
+name = "parley-open"
+path = "launcher/main.rs"
+test = false
+doc = false
+
+[dependencies]
+cpal = "0.18"        # microphone and speaker I/O
+serde_json = "1"     # hook payloads and API responses
+tungstenite = { version = "0.30", default-features = false, features = ["handshake", "native-tls"] }         # the live recogniser's WebSocket
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"         # signals, poll, termios, kill: the Unix side of src/os
+
+# The Windows side of src/os: processes, job objects, the console, Credential Manager, the
+# registry. Already in the tree (through native-tls's Windows backend); named here for its
+# features.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Credentials",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_IO",
+    "Win32_System_JobObjects",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_System_Time",
+] }
+# The local voice, Windows' own speech synthesizer (WinRT). Not a new crate: cpal already
+# brings `windows` in for WASAPI; these are the features the voice needs of it.
+windows = { version = "0.62", features = ["Foundation", "Media_Core", "Media_SpeechSynthesis", "Storage_Streams", "Win32_System_WinRT"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

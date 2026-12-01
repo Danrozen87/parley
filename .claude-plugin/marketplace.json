@@ -1,0 +1,19 @@
+{
+  "name": "parley",
+  "owner": {
+    "name": "Parley"
+  },
+  "description": "Hands-free voice for Claude Code.",
+  "plugins": [
+    {
+      "name": "parley",
+      "source": "./plugin",
+      "description": "Hands-free voice for Claude Code: you talk, Claude works, the outcome is read back to you."
+    },
+    {
+      "name": "parley-spoken",
+      "source": "./plugin-spoken",
+      "description": "Draws what you said aloud through Parley as a box of its own in the conversation."
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "name": "parley",
+  "displayName": "Parley",
+  "version": "2.9.1",
+  "description": "Hands-free voice for Claude Code: you talk, Claude works, the outcome is read back to you.",
+  "author": {
+    "name": "Parley"
+  },
+  "license": "MIT",
+  "keywords": [
+    "voice",
+    "hands-free",
+    "speech",
+    "accessibility"
+  ],
+  "types": "./types/index.d.ts"
+}

@@ -1,0 +1,1074 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parley manual</title>
+<meta name="description" content="Parley is a hands-free voice mode for Claude Code. What you can say to it, what happens when you do, and what stays on your computer.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 26 22%27 fill=%27%23a01c48%27%3E%3Crect x=%270%27 y=%277%27 width=%275%27 height=%278%27 rx=%272.5%27/%3E%3Crect x=%277%27 y=%272%27 width=%275%27 height=%2718%27 rx=%272.5%27/%3E%3Crect x=%2714%27 y=%275%27 width=%275%27 height=%2712%27 rx=%272.5%27/%3E%3Crect x=%2721%27 y=%278%27 width=%275%27 height=%276%27 rx=%272.5%27/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/figtree-latin.woff2" as="font" type="font/woff2" crossorigin>
+<script>document.documentElement.classList.add('js')</script>
+<style>
+@font-face {
+    font-family: Figtree;
+    font-style: normal;
+    font-weight: 400 700;
+    font-display: swap;
+    src: url(fonts/figtree-latin.woff2) format("woff2");
+}
+
+:root {
+    color-scheme: light dark;
+
+    /* Colour. One hue family (berry, 8) carries the page; --voice marks what you say. */
+    --berry: oklch(0.47 0.17 8);
+    --on-berry: oklch(0.99 0.01 8);
+    --on-berry-soft: oklch(0.99 0.01 8 / 0.84);
+    --chip-on-berry: oklch(0.99 0.01 8 / 0.16);
+    --paper: oklch(0.985 0.006 8);
+    --blush: oklch(0.95 0.026 8);
+    --ink: oklch(0.24 0.035 8);
+    --ink-soft: oklch(0.43 0.035 8);
+    --line: oklch(0.43 0.035 8 / 0.28);
+    --voice: oklch(0.47 0.17 8);
+    --chip: oklch(0.47 0.17 8 / 0.09);
+    --card: oklch(1 0 0);
+    --foot: oklch(0.24 0.045 8);
+    --on-foot: oklch(0.93 0.02 8);
+
+    /* Type. One size for everything; one large line in the opening. */
+    --sans: Figtree, ui-rounded, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --text: 1.0625rem;
+    --lead: 1.6875rem;
+    --big: clamp(1.9rem, 1.15rem + 3.2vw, 2.75rem);
+    --phrase: clamp(1.5rem, 1.1rem + 1.6vw, 2rem);
+
+    /* Space, radius, motion. */
+    --s1: 0.5rem;
+    --s2: 1rem;
+    --s3: 1.5rem;
+    --s4: 2.5rem;
+    --s5: 4rem;
+    --s6: 6rem;
+    --gutter: 5rem;
+    --label: 15rem;
+    --measure: 41rem;
+    --r-chip: 0.375rem;
+    --r-card: 0.875rem;
+    --r-pill: 99rem;
+    --wave: 1.125rem;
+    --dot: 1rem;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --berry: oklch(0.39 0.14 8);
+        --paper: oklch(0.19 0.018 8);
+        --blush: oklch(0.235 0.028 8);
+        --ink: oklch(0.93 0.012 8);
+        --ink-soft: oklch(0.76 0.025 8);
+        --line: oklch(0.76 0.025 8 / 0.3);
+        --voice: oklch(0.82 0.1 8);
+        --chip: oklch(0.82 0.1 8 / 0.13);
+        --card: oklch(0.255 0.03 8);
+        --foot: oklch(0.145 0.018 8);
+        --on-foot: oklch(0.86 0.02 8);
+    }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; scrollbar-color: var(--ink-soft) var(--paper); }
+body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 400 var(--text)/var(--lead) var(--sans);
+    caret-color: var(--voice);
+    accent-color: var(--voice);
+    overflow-wrap: break-word;
+}
+::selection { background: var(--berry); color: var(--on-berry); }
+h1, h2, h3, p, dl, dd, ol, ul, table { margin: 0; }
+ol, ul { padding: 0; }
+h1, h2, h3, dt, strong { font-size: inherit; line-height: inherit; font-weight: 600; }
+a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.25em; }
+a:hover { text-decoration-thickness: 2px; }
+a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--voice); outline-offset: 0.25rem; border-radius: var(--r-chip); }
+code {
+    font: 500 0.875em/1 var(--mono);
+    background: var(--chip);
+    padding: 0.2em 0.4em;
+    border-radius: var(--r-chip);
+    white-space: nowrap;
+}
+code.long { white-space: normal; line-height: 1.5; }
+.q { color: var(--voice); font-weight: 600; }
+.soft { color: var(--ink-soft); }
+.skip { position: absolute; left: var(--gutter); top: -6rem; padding: var(--s1) var(--s2); background: var(--paper); color: var(--ink); z-index: 2; }
+.skip:focus { top: var(--s1); }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.wrap { max-width: 75rem; margin-inline: auto; padding-inline: var(--gutter); }
+
+/* Opening */
+.opening { position: relative; background: var(--berry); color: var(--on-berry); padding-block: 3.25rem var(--s5); }
+.opening code { background: var(--chip-on-berry); }
+.opening ::selection { background: var(--on-berry); color: var(--berry); }
+.opening a:focus-visible { outline-color: var(--on-berry); }
+.top { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+.mark { display: inline-flex; align-items: center; gap: 0.625rem; font-weight: 700; }
+.mark svg { display: block; }
+.top > span:last-child { color: var(--on-berry-soft); }
+.intro { max-width: var(--measure); margin-top: var(--s6); }
+.intro h1 { font-size: var(--big); line-height: 1.2; letter-spacing: -0.015em; text-wrap: balance; }
+.intro p { margin-top: var(--s3); color: var(--on-berry-soft); }
+
+.get { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-top: var(--s4); }
+.cta {
+    display: inline-flex; align-items: center; gap: 0.75rem;
+    min-height: 3.25rem; padding: 0 1.5rem 0 1.25rem;
+    background: var(--on-berry); color: oklch(0.42 0.16 8);
+    border-radius: var(--r-pill); font-weight: 700; text-decoration: none;
+    transition: transform 160ms var(--ease);
+}
+.cta svg { flex: none; }
+.cta:hover { transform: translateY(-1px); }
+.cta:active { transform: translateY(1px); }
+.get .ver { color: var(--on-berry-soft); }
+.get .src { margin-left: auto; padding-block: 0.75rem; }
+
+.install { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3) var(--s4); margin-top: var(--s5); list-style: none; counter-reset: step; }
+.install li { counter-increment: step; color: var(--on-berry-soft); }
+.install li::before { content: counter(step); display: block; font-weight: 700; color: var(--on-berry); margin-bottom: var(--s1); }
+.install strong { display: block; color: var(--on-berry); }
+.after-install { margin-top: var(--s3); color: var(--on-berry-soft); max-width: 52rem; }
+
+.facts { display: grid; grid-template-columns: var(--label) minmax(0, var(--measure)); gap: var(--s2) var(--s4); margin-top: var(--s5); }
+.facts dd { color: var(--on-berry-soft); }
+
+/* The motif: a strip of level-meter bars, the edge of every coloured band. */
+.bars { position: relative; }
+.bars::after {
+    content: "";
+    position: absolute;
+    left: 0; right: 0; top: 100%;
+    height: var(--wave);
+    background: inherit;
+    -webkit-mask: var(--bars-img) repeat-x left top / auto 100%;
+    mask: var(--bars-img) repeat-x left top / auto 100%;
+    --bars-img: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='18' viewBox='0 0 120 18'%3E%3Cg fill='%23000'%3E%3Crect x='3' y='-4' width='6' height='10' rx='3'/%3E%3Crect x='15' y='-4' width='6' height='15' rx='3'/%3E%3Crect x='27' y='-4' width='6' height='21' rx='3'/%3E%3Crect x='39' y='-4' width='6' height='13' rx='3'/%3E%3Crect x='51' y='-4' width='6' height='9' rx='3'/%3E%3Crect x='63' y='-4' width='6' height='17' rx='3'/%3E%3Crect x='75' y='-4' width='6' height='22' rx='3'/%3E%3Crect x='87' y='-4' width='6' height='14' rx='3'/%3E%3Crect x='99' y='-4' width='6' height='8' rx='3'/%3E%3Crect x='111' y='-4' width='6' height='12' rx='3'/%3E%3C/g%3E%3C/svg%3E");
+}
+.bars.up::after { top: auto; bottom: 100%; transform: scaleY(-1); }
+
+/* Sections: label on the left, content on the right. */
+.band { padding-block: var(--s6) var(--s5); }
+.band + .band { padding-top: var(--s5); }
+.band.tint { background: var(--blush); padding-block: var(--s5); }
+.split { display: grid; grid-template-columns: var(--label) minmax(0, 1fr); gap: var(--s3) var(--s4); }
+.body > p, .body > dl, .body > ul { max-width: var(--measure); }
+.body > dl.pairs { max-width: 54rem; }
+.split + .split, .split + .wide, .wide + .split { margin-top: var(--s5); }
+.split h2 { color: var(--voice); }
+.body > * + * { margin-top: var(--s3); }
+.body h3 { margin-top: var(--s4); }
+.body h3 + * { margin-top: var(--s1); }
+.plain { list-style: none; }
+.plain li + li { margin-top: var(--s1); }
+
+/* You say, what happens. */
+table { width: 100%; max-width: 47.5rem; border-collapse: collapse; }
+th, td { padding: 0 0 var(--s3); text-align: left; vertical-align: top; font-weight: 400; }
+tbody tr:last-child > * { padding-bottom: 0; }
+thead th { color: var(--ink-soft); padding-bottom: var(--s2); }
+tbody th { width: 41%; padding-right: var(--s4); font-weight: 600; }
+.say tbody th { color: var(--voice); }
+tbody th small { display: block; font: inherit; font-weight: 400; color: var(--ink-soft); }
+.set tbody th { width: 34%; }
+
+.pairs { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s2) var(--s4); }
+.pairs dt { max-width: 14rem; }
+
+/* How it fits together. Without JavaScript: a numbered sequence, every panel open.
+   With it: a row of stops on one line, and the chosen stop's panel under the row. */
+.path { position: relative; margin-top: var(--s4); }
+.stop { position: relative; padding-left: 3rem; }
+.stop + .stop { margin-top: var(--s4); }
+.stop-h { display: flex; align-items: center; gap: 0.75rem; }
+.stop-h .n { position: absolute; left: 0; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: var(--r-pill); background: var(--chip); color: var(--voice); font-weight: 700; }
+.panel { margin-top: var(--s2); }
+.panel-in { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--s3) var(--s4); max-width: 62rem; }
+.panel-in > p:first-child { grid-column: 1 / -1; max-width: var(--measure); }
+.where { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s1) var(--s3); align-content: start; }
+.where dt { color: var(--ink-soft); font-weight: 500; }
+.kit { align-self: start; }
+.kit .lbl { display: block; color: var(--ink-soft); font-weight: 500; }
+
+.js .stops { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); column-gap: var(--s2); }
+.js .stop { display: contents; }
+.js .stop + .stop { margin-top: 0; }
+.js .stop-h { grid-row: 1; position: relative; z-index: 1; }
+.js .stop:nth-child(1) .stop-h { grid-column: 1; }
+.js .stop:nth-child(2) .stop-h { grid-column: 2; }
+.js .stop:nth-child(3) .stop-h { grid-column: 3; }
+.js .stop:nth-child(4) .stop-h { grid-column: 4; }
+.js .stop:nth-child(5) .stop-h { grid-column: 5; }
+.js .stop:nth-child(6) .stop-h { grid-column: 6; }
+.js .stop-h .n { display: none; }
+.js .panel { grid-row: 2; grid-column: 1 / -1; position: relative; margin-top: var(--s3); padding: var(--s3) var(--s4) var(--s4); background: var(--blush); border-radius: var(--r-card); }
+.js .panel::before { content: ""; position: absolute; top: -0.5rem; left: calc(var(--at, 2rem) - 0.5rem); width: 1rem; height: 1rem; background: inherit; transform: rotate(45deg); border-radius: 0.2rem 0 0 0; }
+
+.stop-b {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 0.75rem;
+    width: 100%; min-height: 44px; margin: 0; padding: 0 0 0.25rem; border: 0; background: none;
+    color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer;
+}
+.stop-b .dot {
+    width: var(--dot); height: var(--dot); border-radius: var(--r-pill);
+    background: var(--paper); box-shadow: inset 0 0 0 2px var(--voice);
+    transition: background-color 200ms var(--ease), transform 200ms var(--ease);
+}
+.stop-b .t { text-decoration: underline; text-decoration-color: transparent; text-decoration-thickness: 1px; text-underline-offset: 0.25em; transition: text-decoration-color 160ms; }
+.stop-b:hover .t { text-decoration-color: currentColor; }
+.stop-b:hover .dot { transform: scale(1.15); }
+.stop-b[aria-expanded="true"] { color: var(--voice); }
+.stop-b[aria-expanded="true"] .dot { background: var(--voice); }
+.stop-b:focus-visible { outline-offset: 0.375rem; }
+
+.track { display: none; }
+.js .track { display: block; position: absolute; height: 2px; background: var(--line); border-radius: 1px; pointer-events: none; }
+.packet { display: none; }
+.js .packet {
+    position: absolute; left: 0; top: 0; z-index: 2;
+    display: flex; align-items: center; gap: 2px; height: 1.25rem;
+    pointer-events: none;
+    transition: transform 900ms var(--ease);
+}
+.packet i { display: block; width: 3px; border-radius: 2px; background: var(--voice); transform-origin: center; }
+.packet i:nth-child(1) { height: 0.5rem; }
+.packet i:nth-child(2) { height: 1.125rem; }
+.packet i:nth-child(3) { height: 0.75rem; }
+.packet i:nth-child(4) { height: 0.375rem; }
+.packet.moving i { animation: talk 300ms ease-in-out 6 alternate; }
+.packet.moving i:nth-child(2) { animation-delay: 80ms; }
+.packet.moving i:nth-child(3) { animation-delay: 160ms; }
+.packet.moving i:nth-child(4) { animation-delay: 40ms; }
+@keyframes talk { to { transform: scaleY(0.4); } }
+
+/* What do I say for what. Without JavaScript: every goal in turn. With it: a list of
+   goals and the chosen one's phrase beside it. */
+.goals { margin-top: var(--s4); }
+.goal + .goal { margin-top: var(--s4); }
+.goal h3 { color: var(--ink); }
+.phrase { font-size: var(--phrase); line-height: 1.25; font-weight: 600; color: var(--voice); letter-spacing: -0.01em; text-wrap: balance; }
+.goal-in > * + * { margin-top: var(--s2); }
+.goal-in > p:not(.phrase) { max-width: 36rem; }
+.langs summary { cursor: pointer; color: var(--ink-soft); width: max-content; max-width: 100%; padding-block: 0.6rem; }
+.langs summary:hover { color: var(--ink); }
+.langs dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s1) var(--s3); margin-top: var(--s1); }
+.langs dt { color: var(--ink-soft); font-weight: 500; }
+.langs dd .q { font-weight: 600; }
+
+.js .picker { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: var(--s4); margin-top: var(--s4); }
+.js .goals { margin-top: 0; min-height: 16rem; }
+.js .goal + .goal { margin-top: 0; }
+.js .goal h3 { display: none; }
+.js .goal { padding: var(--s3) var(--s4) var(--s4); background: var(--card); border-radius: var(--r-card); }
+.tabs { display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
+.tab {
+    display: flex; align-items: center; gap: 0.75rem;
+    min-height: 44px; padding: 0.5rem 0.75rem; margin: 0;
+    border: 0; border-radius: var(--r-chip); background: none;
+    color: var(--ink); font: inherit; text-align: left; cursor: pointer;
+}
+.tab::before { content: ""; flex: none; width: 3px; height: 1rem; border-radius: 2px; background: var(--line); transition: height 200ms var(--ease), background-color 200ms; }
+.tab:hover { background: var(--chip); }
+.tab[aria-selected="true"] { background: var(--chip); color: var(--voice); font-weight: 600; }
+.tab[aria-selected="true"]::before { height: 1.375rem; background: var(--voice); }
+
+/* Footer */
+.foot { background: var(--foot); color: var(--on-foot); padding-block: var(--s5); margin-top: var(--wave); }
+.foot .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s2) var(--s4); }
+.foot nav { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
+.foot a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; text-decoration: none; }
+.foot a:hover { text-decoration: underline; }
+.foot a:focus-visible { outline-color: var(--on-foot); }
+.foot p { padding-block: 0.5rem; opacity: 0.8; }
+
+@media (max-width: 62.5rem) {
+    :root { --gutter: 2.5rem; --label: 11rem; }
+    .install { grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
+    .install li { display: grid; grid-template-columns: 2rem minmax(0, 1fr); }
+    .install li::before { grid-row: 1 / span 2; margin: 0; }
+    .install li > * { grid-column: 2; }
+    .js .picker { grid-template-columns: 14rem minmax(0, 1fr); gap: var(--s3); }
+}
+
+/* Narrow: the stops stand in a column along a line, each panel under its stop. */
+@media (max-width: 52rem) {
+    .js .stops { display: block; }
+    .js .stop { display: block; padding-left: 2.25rem; }
+    .js .stop + .stop { margin-top: var(--s1); }
+    .js .stop-h .n { display: none; }
+    .stop-b { flex-direction: row; align-items: center; gap: 0.75rem; padding: 0.5rem 0; margin-left: -2.25rem; }
+    .stop-b .dot { margin-inline: 0.5rem 0.25rem; }
+    .js .panel { margin: var(--s1) 0 var(--s2); padding: var(--s3); }
+    .js .panel::before { display: none; }
+    .panel-in, .where { grid-template-columns: minmax(0, 1fr); }
+    .where dd + dt { margin-top: var(--s1); }
+}
+
+@media (max-width: 45rem) {
+    :root { --gutter: 1.5rem; --s6: 4rem; --s5: 3rem; }
+    .opening { padding-top: 2rem; }
+    .get .src { margin-left: 0; }
+    .split, .facts, .pairs { grid-template-columns: minmax(0, 1fr); gap: var(--s1); }
+    .split { gap: var(--s2); }
+    .facts dd + dt, .pairs dd + dt { margin-top: var(--s2); }
+    .pairs dt { max-width: none; }
+    thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    tr, tbody th, td { display: block; width: auto; }
+    tbody th, .set tbody th { width: auto; padding: 0 0 0.25rem; }
+    td { padding-bottom: var(--s3); }
+    tbody tr:last-child > th { padding-bottom: 0.25rem; }
+    .js .picker { grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
+    .tabs { flex-direction: row; flex-wrap: wrap; gap: var(--s1); }
+    .tab { padding: 0.375rem 0.75rem; font-size: 0.9375rem; border-radius: var(--r-pill); box-shadow: inset 0 0 0 1px var(--line); }
+    .tabs { gap: 0.375rem; }
+    .tab::before { display: none; }
+    .tab[aria-selected="true"] { box-shadow: inset 0 0 0 1px var(--voice); }
+    .js .goal { padding: var(--s3); }
+    .js .goals { min-height: 0; }
+    .langs dl { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .langs dd + dt { margin-top: var(--s1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .js .packet, .stop-b .dot, .cta, .tab::before { transition: none; }
+    .packet.moving i { animation: none; }
+}
+
+@media print {
+    :root { --paper: #fff; --blush: #fff; --card: #fff; --ink: #000; --ink-soft: #333; --voice: #000; --berry: #fff; --on-berry: #000; --on-berry-soft: #222; --foot: #fff; --on-foot: #000; --gutter: 0; }
+    body { font-size: 11pt; line-height: 1.45; }
+    .skip, .cta svg, .track, .packet, .tabs, .bars::after { display: none !important; }
+    .band, .band.tint, .opening { padding-block: 1.5rem; }
+    .js .stops, .js .picker { display: block; }
+    .js .stop { display: block; }
+    .js .stop + .stop, .js .goal + .goal { margin-top: 1rem; }
+    .js .panel, .js .goal { padding: 0; background: none; }
+    .js .panel::before { display: none; }
+    .js .goal h3 { display: block; }
+    [hidden].panel, [hidden].goal { display: block !important; }
+    .langs dl { display: grid !important; }
+    a { text-decoration: none; }
+    .split, tr { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<main id="main">
+
+<div class="opening bars">
+    <div class="wrap">
+        <header class="top">
+            <span class="mark">
+                <svg width="26" height="22" viewBox="0 0 26 22" aria-hidden="true" fill="currentColor"><rect x="0" y="7" width="5" height="8" rx="2.5"/><rect x="7" y="2" width="5" height="18" rx="2.5"/><rect x="14" y="5" width="5" height="12" rx="2.5"/><rect x="21" y="8" width="5" height="6" rx="2.5"/></svg>
+                Parley
+            </span>
+            <span>Manual</span>
+        </header>
+
+        <section class="intro" aria-labelledby="t">
+            <h1 id="t">A hands-free voice mode for Claude Code.</h1>
+            <p>You talk, Claude works, and the outcome is read back to you. There is nothing to hold down and no window to click, and you can still type whenever you like. It runs in the terminal, on your own Claude subscription.</p>
+        </section>
+
+        <div class="get">
+            <a class="cta" href="https://github.com/Danrozen87/parley/releases/latest/download/parley.zip">
+                <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5v9M5 8l4 4 4-4M3 15.5h12"/></svg>
+                Download Parley
+            </a>
+            <span class="ver">Version <span data-version>2.9.1</span>, for macOS</span>
+            <a class="src" href="https://github.com/Danrozen87/parley">Source code</a>
+        </div>
+
+        <ol class="install" aria-label="Install">
+            <li><strong>Unzip it</strong><span>and open a terminal in the <code>parley</code> folder.</span></li>
+            <li><strong>Run <code>bash install.sh</code></strong><span>It builds Parley on your computer in about a minute, then asks for keys and whether to set up offline listening. Each question can be skipped.</span></li>
+            <li><strong>Type <code>/parley</code> in Claude Code</strong><span>and start talking.</span></li>
+        </ol>
+        <p class="after-install">Before the first time, run <code>parley doctor</code> in the terminal app you use Claude Code in. It asks for microphone access for that app, then plays a chime, speaks, records you and transcribes it, so you know every link works. On Windows the installer is <code>install.ps1</code>; read the <a href="https://github.com/Danrozen87/parley/blob/main/INSTALL.md">install guide</a> first.</p>
+
+        <dl class="facts">
+            <dt>Where it runs</dt>
+            <dd>macOS, with Claude Code 2.1.300 or newer in a terminal: Terminal, iTerm, Ghostty, or the terminal inside VS Code or Cursor. Not in the Claude desktop app or the VS Code extension’s chat panel. Linux and Windows versions exist and are experimental: they are built and tested by machine, and nobody has used them yet with a real microphone. Their getting-started pages: <a href="https://github.com/Danrozen87/parley/blob/main/docs/linux.md">Linux</a>, <a href="https://github.com/Danrozen87/parley/blob/main/docs/windows.md">Windows</a>.</dd>
+            <dt>Languages</dt>
+            <dd>English, Swedish, German, French and Spanish. Parley follows the one you speak.</dd>
+            <dt>Accounts</dt>
+            <dd>None beyond Claude Code, and no Anthropic API key. An ElevenLabs key gives a natural voice and quick transcription. Without one, the computer’s own voice speaks, and listening runs on your computer with whisper.cpp, which the installer can set up.</dd>
+        </dl>
+    </div>
+</div>
+
+<section class="band tint" aria-labelledby="s-what">
+    <div class="wrap split">
+        <h2 id="s-what">What do I say?</h2>
+        <div class="body">
+            <p>Pick what you want to do. With the name in front, a phrase acts at once. Without it, Parley asks back before it mutes, switches the microphone off or ends voice mode, and while Claude works a stop or a switch needs the name.</p>
+        </div>
+    </div>
+    <div class="wrap wide">
+        <div class="picker" data-picker>
+            <div class="goals">
+                <div class="goal" id="g-mute">
+                    <h3>Quiet the voice</h3>
+                    <div class="goal-in">
+                        <p class="phrase">“Claude, mute.”</p>
+                        <p>Claude’s voice goes silent; a prompt that waits for your answer is still said. You can keep talking. <span class="q">“Claude, unmute”</span> brings it back. Without the name, Parley asks first.</p>
+                        <details class="langs"><summary>In Swedish, German, French and Spanish</summary>
+                            <dl>
+                                <dt>Swedish</dt><dd lang="sv"><span class="q">“Claude, ljud av.”</span> Back: <span class="q">“Ljud på.”</span></dd>
+                                <dt>German</dt><dd lang="de"><span class="q">“Claude, Ton aus.”</span> Back: <span class="q">“Ton an.”</span></dd>
+                                <dt>French</dt><dd lang="fr"><span class="q">“Claude, coupe le son.”</span> Back: <span class="q">“Remets le son.”</span></dd>
+                                <dt>Spanish</dt><dd lang="es"><span class="q">“Claude, quita el sonido.”</span> Back: <span class="q">“Activa el sonido.”</span></dd>
+                            </dl>
+                        </details>
+                    </div>
+                </div>
+
+                <div class="goal" id="g-mic">
+                    <h3>Turn my mic off</h3>
+                    <div class="goal-in">
+                        <p class="phrase">“Claude, mic off.”</p>
+                        <p>Nothing you say reaches Claude or is kept, and prompts stay on the screen. Parley still listens for one thing: <span class="q">“Mic on.”</span></p>
+                        <details class="langs"><summary>In Swedish, German, French and Spanish</summary>
+                            <dl>
+                                <dt>Swedish</dt><dd lang="sv"><span class="q">“Claude, mic av.”</span> Back: <span class="q">“Mic på.”</span></dd>
+                                <dt>German</dt><dd lang="de"><span class="q">“Claude, Mikrofon aus.”</span> Back: <span class="q">“Mikrofon an.”</span></dd>
+                                <dt>French</dt><dd lang="fr"><span class="q">“Claude, coupe le micro.”</span> Back: <span class="q">“Allume le micro.”</span></dd>
+                                <dt>Spanish</dt><dd lang="es"><span class="q">“Claude, apaga el micrófono.”</span> Back: <span class="q">“Enciende el micrófono.”</span></dd>
+                            </dl>
+                        </details>
+                    </div>
+                </div>
+
+                <div class="goal" id="g-stop">
+                    <h3>Stop Claude</h3>
+                    <div class="goal-in">
+                        <p class="phrase">“Claude, stop.”</p>
+                        <p>Claude’s next tool call is refused, so it halts at the next step and says where it got to. A command that is already running keeps running; Esc stops that. Within five seconds, <span class="q">“Continue”</span> takes the stop back.</p>
+                        <details class="langs"><summary>In Swedish, German, French and Spanish</summary>
+                            <dl>
+                                <dt>Swedish</dt><dd lang="sv"><span class="q">“Claude, vänta.”</span> <span class="q">“Claude, stopp.”</span></dd>
+                                <dt>German</dt><dd lang="de"><span class="q">“Claude, warte.”</span> <span class="q">“Claude, stopp.”</span></dd>
+                                <dt>French</dt><dd lang="fr"><span class="q">“Claude, arrête.”</span> <span class="q">“Claude, attends.”</span></dd>
+                                <dt>Spanish</dt><dd lang="es"><span class="q">“Claude, para.”</span> <span class="q">“Claude, espera.”</span></dd>
+                            </dl>
+                        </details>
+                    </div>
+                </div>
+
+                <div class="goal" id="g-aside">
+                    <h3>Ask on the side</h3>
+                    <div class="goal-in">
+                        <p class="phrase">“By the way, which file is that in?”</p>
+                        <p>A small model answers aloud from the recent part of the session, and Claude keeps working. It has to be a question. If you pause after “by the way”, Parley says “Yes? Go ahead.”</p>
+                        <details class="langs"><summary>In Swedish, German, French and Spanish</summary>
+                            <dl>
+                                <dt>Swedish</dt><dd lang="sv"><span class="q">“Förresten, ...”</span> <span class="q">“Innan jag glömmer, ...”</span></dd>
+                                <dt>German</dt><dd lang="de"><span class="q">“Übrigens, ...”</span> <span class="q">“Kurze Frage, ...”</span></dd>
+                                <dt>French</dt><dd lang="fr"><span class="q">“Au fait, ...”</span> <span class="q">“Petite question, ...”</span></dd>
+                                <dt>Spanish</dt><dd lang="es"><span class="q">“Por cierto, ...”</span> <span class="q">“Pregunta rápida, ...”</span></dd>
+                            </dl>
+                        </details>
+                    </div>
+                </div>
+
+                <div class="goal" id="g-short">
+                    <h3>Shorter answers</h3>
+                    <div class="goal-in">
+                        <p class="phrase">“Claude, short answers.”</p>
+                        <p>Every reply becomes one spoken sentence, for a quick back and forth. Code, a list or “show me” still comes after that sentence. <span class="q">“Normal answers”</span> goes back. The strip shows <code>▪ compact</code> meanwhile.</p>
+                        <details class="langs"><summary>In Swedish, German, French and Spanish</summary>
+                            <dl>
+                                <dt>Swedish</dt><dd lang="sv"><span class="q">“Korta svar.”</span> Back: <span class="q">“Normala svar.”</span></dd>
+                                <dt>German</dt><dd lang="de"><span class="q">“Kurze Antworten.”</span> Back: <span class="q">“Normale Antworten.”</span></dd>
+                                <dt>French</dt><dd lang="fr"><span class="q">“Réponses courtes.”</span> Back: <span class="q">“Réponses normales.”</span></dd>
+                                <dt>Spanish</dt><dd lang="es"><span class="q">“Respuestas cortas.”</span> Back: <span class="q">“Respuestas normales.”</span></dd>
+                            </dl>
+                        </details>
+                    </div>
+                </div>
+
+                <div class="goal" id="g-wake">
+                    <h3>Back after a break</h3>
+                    <div class="goal-in">
+                        <p class="phrase">“Claude, wake up.”</p>
+                        <p>The session you last spoke to wakes as it was at the start: voice on, microphone on. A short word back, the go-ahead sound, and your next sentence is a prompt. <span class="q">“Claude, run the tests again”</span> in one breath goes straight to it.</p>
+                        <details class="langs"><summary>In Swedish, German, French and Spanish</summary>
+                            <dl>
+                                <dt>Swedish</dt><dd lang="sv"><span class="q">“Claude, vakna.”</span> <span class="q">“Är du där?”</span></dd>
+                                <dt>German</dt><dd lang="de"><span class="q">“Claude, wach auf.”</span> <span class="q">“Bist du da?”</span></dd>
+                                <dt>French</dt><dd lang="fr"><span class="q">“Claude, réveille-toi.”</span> <span class="q">“Tu es là ?”</span></dd>
+                                <dt>Spanish</dt><dd lang="es"><span class="q">“Claude, despierta.”</span> <span class="q">“¿Estás ahí?”</span></dd>
+                            </dl>
+                        </details>
+                    </div>
+                </div>
+
+                <div class="goal" id="g-needs">
+                    <h3>What needs me</h3>
+                    <div class="goal-in">
+                        <p class="phrase">“Claude, what needs me?”</p>
+                        <p>Answered from the state of your open sessions: “Shop is waiting on a yes. Parley finished: all green.” <span class="q">“What’s running?”</span> and <span class="q">“What finished?”</span> work too.</p>
+                        <details class="langs"><summary>In Swedish, German, French and Spanish</summary>
+                            <dl>
+                                <dt>Swedish</dt><dd lang="sv"><span class="q">“Vad behöver mig?”</span> <span class="q">“Vad är klart?”</span></dd>
+                                <dt>German</dt><dd lang="de"><span class="q">“Was braucht mich?”</span> <span class="q">“Was ist fertig?”</span></dd>
+                                <dt>French</dt><dd lang="fr"><span class="q">“Qui a besoin de moi ?”</span> <span class="q">“Qu’est-ce qui est fini ?”</span></dd>
+                                <dt>Spanish</dt><dd lang="es"><span class="q">“¿Quién me necesita?”</span> <span class="q">“¿Qué está listo?”</span></dd>
+                            </dl>
+                        </details>
+                    </div>
+                </div>
+
+                <div class="goal" id="g-tell">
+                    <h3>Another session</h3>
+                    <div class="goal-in">
+                        <p class="phrase">“Tell the shop one to run the tests.”</p>
+                        <p>A session is named by its folder; one letter off is fine, and “the other one” works with two open. A waiting session gets your words as a prompt, a busy one at its next step. You hear “Shop: on it.”</p>
+                        <details class="langs"><summary>In Swedish, German, French and Spanish</summary>
+                            <dl>
+                                <dt>Swedish</dt><dd lang="sv"><span class="q">“Säg till shop att köra testerna.”</span></dd>
+                                <dt>German</dt><dd lang="de"><span class="q">“Shop: starte die Tests.”</span></dd>
+                                <dt>French</dt><dd lang="fr"><span class="q">“Dis à shop de lancer les tests.”</span></dd>
+                                <dt>Spanish</dt><dd lang="es"><span class="q">“Dile a shop que ejecute las pruebas.”</span></dd>
+                            </dl>
+                        </details>
+                    </div>
+                </div>
+
+                <div class="goal" id="g-job">
+                    <h3>A project not open</h3>
+                    <div class="goal-in">
+                        <p class="phrase">“Claude, in the shop repo, check why the tests failed.”</p>
+                        <p>For a project with no session open. You hear “Looking into it in Shop.”, and the answer when it is ready, with the project’s name in front. It only reads there: ask it to change something and Parley says it can only look for now. A name it does not know, or two folders with one name, is asked back.</p>
+                        <details class="langs"><summary>In Swedish, German, French and Spanish</summary>
+                            <dl>
+                                <dt>Swedish</dt><dd lang="sv"><span class="q">“Claude, i shop-repot, kolla varför testerna föll.”</span></dd>
+                                <dt>German</dt><dd lang="de"><span class="q">“Claude, im Shop-Projekt, schau nach, warum die Tests fehlschlagen.”</span></dd>
+                                <dt>French</dt><dd lang="fr"><span class="q">“Claude, dans le projet shop, regarde pourquoi les tests échouent.”</span></dd>
+                                <dt>Spanish</dt><dd lang="es"><span class="q">“Claude, en el proyecto shop, mira por qué fallan las pruebas.”</span></dd>
+                            </dl>
+                        </details>
+                    </div>
+                </div>
+
+                <div class="goal" id="g-recap">
+                    <h3>Catch up</h3>
+                    <div class="goal-in">
+                        <p class="phrase">“Recap.”</p>
+                        <p>One word, no name needed, and Claude is not interrupted. You hear a few sentences on how the session went and what waits on you; the written account opens in a pane above the prompt. <code>recap</code> in the strip does the same.</p>
+                        <details class="langs"><summary>In Swedish, German, French and Spanish</summary>
+                            <dl>
+                                <dt>Swedish</dt><dd lang="sv"><span class="q">“Sammanfattning.”</span></dd>
+                                <dt>German</dt><dd lang="de"><span class="q">“Zusammenfassung.”</span></dd>
+                                <dt>French</dt><dd lang="fr"><span class="q">“Récap.”</span></dd>
+                                <dt>Spanish</dt><dd lang="es"><span class="q">“Resumen.”</span></dd>
+                            </dl>
+                        </details>
+                    </div>
+                </div>
+
+                <div class="goal" id="g-off">
+                    <h3>End voice mode</h3>
+                    <div class="goal-in">
+                        <p class="phrase">“Claude, voice off.”</p>
+                        <p>Stops at once and releases the microphone. Without the name Parley asks back first. You can also ask Claude (“we can turn voice off now”) and it says goodbye, or type <code>/parley off</code>.</p>
+                        <details class="langs"><summary>In Swedish, German, French and Spanish</summary>
+                            <dl>
+                                <dt>Swedish</dt><dd lang="sv"><span class="q">“Claude, röstläge av.”</span></dd>
+                                <dt>German</dt><dd lang="de"><span class="q">“Claude, Sprachmodus aus.”</span></dd>
+                                <dt>French</dt><dd lang="fr"><span class="q">“Claude, désactive le mode vocal.”</span></dd>
+                                <dt>Spanish</dt><dd lang="es"><span class="q">“Claude, apaga el modo de voz.”</span></dd>
+                            </dl>
+                        </details>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="band" aria-labelledby="s-flow">
+    <div class="wrap split">
+        <h2 id="s-flow">How it fits together</h2>
+        <div class="body">
+            <p>Follow one sentence from you to Claude and back. Pick a step to see what happens there, what stays on your computer, and what you can say or set.</p>
+        </div>
+    </div>
+    <div class="wrap wide">
+        <div class="path" data-path>
+        <div class="track" aria-hidden="true"></div>
+        <span class="packet" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <div class="stops">
+
+            <div class="stop">
+                <h3 class="stop-h"><span class="n" aria-hidden="true">1</span><span class="t">You speak</span></h3>
+                <div class="panel" id="p1">
+                    <div class="panel-in">
+                        <p>Wait for the go-ahead sound, then talk the way you would to someone next to you. Nothing to hold down. Pause to think if you need to; a long sentence is fine. Typing works at any time.</p>
+                        <dl class="where">
+                            <dt>Stays here</dt><dd>Everything, so far. The microphone is open while voice mode is on, and while the standby waits for the name.</dd>
+                            <dt>Leaves</dt><dd>Nothing yet.</dd>
+                        </dl>
+                        <p class="kit"><span class="lbl">Say or type</span><code>/parley</code> to start, <code>/parley off</code> to stop, and <span class="q">“Claude, ...”</span> in front of anything to be sure it reaches Claude.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="stop">
+                <h3 class="stop-h"><span class="n" aria-hidden="true">2</span><span class="t">Parley hears</span></h3>
+                <div class="panel" id="p2">
+                    <div class="panel-in">
+                        <p>Your words are transcribed while you speak, and your turn ends when your sentence does: about a second after a finished thought, up to 2.8 seconds when you stopped halfway. When no session is listening, one standby keeps the microphone for all of them and waits for the name.</p>
+                        <dl class="where">
+                            <dt>Stays here</dt><dd>All listening, with <code>stt = whisper</code>. With whisper-cli installed, the standby recognises the name on your computer too.</dd>
+                            <dt>Leaves</dt><dd>With an ElevenLabs key, your speech goes to ElevenLabs as you speak, to be transcribed.</dd>
+                        </dl>
+                        <p class="kit"><span class="lbl">Set</span><code>end_extra_ms</code> if it cuts you off, <code>input_device</code> to pick a microphone.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="stop">
+                <h3 class="stop-h"><span class="n" aria-hidden="true">3</span><span class="t">Who it is for</span></h3>
+                <div class="panel" id="p3">
+                    <div class="panel-in">
+                        <p>Plain rules on your computer sort each sentence the moment it ends. For five minutes after a reply, what you say is your answer. While Claude works, “Claude, ...” reaches it for certain, and a sentence without the name gets a second look from a small model on your subscription. “By the way” makes it a side question. “Claude, in the shop repo, ...” for a project with no session open is looked into on the side, read-only. A few phrases are for Parley itself: mute, mic off, recap, voice off. A phone call or a podcast goes nowhere.</p>
+                        <dl class="where">
+                            <dt>Stays here</dt><dd>The rules, Parley’s own switches, and each sentence it did not deliver, in the session’s record.</dd>
+                            <dt>Leaves</dt><dd>For the second look, the sentence and the last 1,500 characters of the session, to Anthropic through your Claude Code login. <code>wake = work</code> keeps this on your computer.</dd>
+                        </dl>
+                        <p class="kit"><span class="lbl">Say or set</span><span class="q">“By the way, ...”</span> <span class="q">“Claude, you missed that.”</span> <code>wake</code></p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="stop">
+                <h3 class="stop-h"><span class="n" aria-hidden="true">4</span><span class="t">It reaches Claude</span></h3>
+                <div class="panel" id="p4">
+                    <div class="panel-in">
+                        <p>On your turn, your words arrive as a message of your own in the conversation. While Claude works, an instruction reaches it when the step it is on has finished, and “when you’re done, ...” waits for the end of the turn. You hear where it went: “Passing that on now.” Until it arrives, it stands in grey above the strip.</p>
+                        <dl class="where">
+                            <dt>Stays here</dt><dd>A message held for later, in the memory of one process.</dd>
+                            <dt>Leaves</dt><dd>Your words, to Claude, the way a typed message does.</dd>
+                        </dl>
+                        <p class="kit"><span class="lbl">Say</span><span class="q">“Never mind.”</span> drops the newest held message. <span class="q">“Claude, stop.”</span> halts Claude at its next step.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="stop">
+                <h3 class="stop-h"><span class="n" aria-hidden="true">5</span><span class="t">Claude works</span></h3>
+                <div class="panel" id="p5">
+                    <div class="panel-in">
+                        <p>You hear what needs you, and little else. The lines Claude writes for your ear are read as it writes them. Claude Code’s prompts are read aloud and answered by voice. A step that is hard to undo is announced; a routine one stays on the screen. After a long quiet, a short check-in says where things stand.</p>
+                        <dl class="where">
+                            <dt>Stays here</dt><dd>The scoring of what is worth saying.</dd>
+                            <dt>Leaves</dt><dd>For a check-in, or a step that could go either way: what you asked for and Claude’s recent steps in its own words, never a command line, to the small model on your subscription.</dd>
+                        </dl>
+                        <p class="kit"><span class="lbl">Say or set</span><span class="q">“Yes.”</span> <span class="q">“Yes, always.”</span> <span class="q">“The second one.”</span> <code>detail = low</code> to hear less.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="stop">
+                <h3 class="stop-h"><span class="n" aria-hidden="true">6</span><span class="t">You hear the answer</span></h3>
+                <div class="panel" id="p6">
+                    <div class="panel-in">
+                        <p>Claude speaks first and writes after, so the outcome is read aloud while the rest of the reply appears. Code, paths and tables are never spoken. Claude may start a line with <code>[calm]</code> or give it a <code>[brief pause]</code>: the voice follows the cue, and the screen leaves it out. Then the go-ahead sound, and the floor is yours again.</p>
+                        <dl class="where">
+                            <dt>Stays here</dt><dd>Speech, with <code>tts = say</code>: the computer’s own voice speaks it.</dd>
+                            <dt>Leaves</dt><dd>The text of each spoken line, to ElevenLabs, to be spoken.</dd>
+                        </dl>
+                        <p class="kit"><span class="lbl">Say or set</span><span class="q">“Claude, short answers.”</span> <code>voice</code> <code>cues</code></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        </div>
+    </div>
+</section>
+
+<section class="band" aria-labelledby="s-talk">
+    <div class="wrap split">
+        <h2 id="s-talk">Talking while Claude works</h2>
+        <div class="body">
+            <p>Keep talking. Parley sorts what you say and tells you where it went. You do not need the name for a sentence plainly said to Claude about the work; the name makes it certain and instant.</p>
+            <table class="say" aria-labelledby="s-talk">
+                <thead><tr><th scope="col">You say</th><th scope="col">What happens</th></tr></thead>
+                <tbody>
+                    <tr>
+                        <th scope="row">“Claude, use Postgres instead.”</th>
+                        <td>It reaches Claude when the step it is on has finished. “Passing that on now.”</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">“Claude, when you’re done, run the tests.”</th>
+                        <td>Held, and delivered as its own turn when Claude has finished. “Queued for after this.”</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">“Also check the session timeout.” <small>without the name</small></th>
+                        <td>A small model on your subscription takes a second look and passes it on if it was plainly meant for Claude. One or two words are never looked at: “stop” needs the name.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">“Can you hear me?” <small>“Are you there?” “Hör du mig?”</small></th>
+                        <td>Parley answers itself, in the language you asked in. Nothing reaches Claude.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">“Claude, you missed that.” <small>“I was talking to you.” “Det var till dig.”</small></th>
+                        <td>Up to two minutes later: the last three sentences that were not delivered go to Claude, which is told some of it may be room talk.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">“What did I just say?” <small>“Say that again.”</small></th>
+                        <td>Your last sentence, or Claude’s last spoken line, read back.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">“No, now.” “Cancel.” <small>within five seconds of a receipt</small></th>
+                        <td>A queued message goes at once, or is dropped. No name needed.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">Anything else</th>
+                        <td>Not delivered, and not shown. A podcast, a phone call or thinking aloud never reaches Claude.</td>
+                    </tr>
+                </tbody>
+            </table>
+            <p class="soft">After a reply the floor is open for five minutes, counted from the reply or from the last thing you said to Claude, and whatever you say is your answer. A falling two-note chime means it has closed: from then on begin with “Claude”. Saying only “Claude” gets a chime, and your next sentence is taken. With headphones you can talk over the voice to cut it off.</p>
+        </div>
+    </div>
+
+    <div class="wrap split">
+        <h2 id="s-ask">Prompts, answered by voice</h2>
+        <div class="body">
+            <p>Claude Code’s own prompts are read aloud: “Claude wants your go-ahead for this: ... Okay?” The prompt stays on screen and the keyboard still works; whichever answers first counts.</p>
+            <table class="say" aria-labelledby="s-ask">
+                <thead><tr><th scope="col">You say</th><th scope="col">What happens</th></tr></thead>
+                <tbody>
+                    <tr>
+                        <th scope="row">“Yes.” “Go ahead.” “Ja, kör.”</th>
+                        <td>The call runs. A yes in other words (“I want to proceed”) is read by the small model.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">“No.”</th>
+                        <td>It does not run, and Claude is told you said no.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">“Yes, always.” <small>“Don’t ask again.”</small></th>
+                        <td>It runs, and what the dialog’s own “always” option grants is granted.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">“Yes, but only the unit tests.”</th>
+                        <td>It does not run. Claude gets your words and does that instead. To a plan, anything but yes sends it back to be revised.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">“The second one.” “Tvåan.” <small>to a choice</small></th>
+                        <td>That option is the answer, or your own words are.</td>
+                    </tr>
+                </tbody>
+            </table>
+            <p class="soft">A command that is hard to undo, such as <code>rm -rf</code>, a force push or <code>sudo</code>, needs more than a bare yes; Parley tells you what to say. Prompts are asked one at a time, never over a line being read. With no spoken answer in 45 seconds the prompt is left to the keyboard.</p>
+        </div>
+    </div>
+
+    <div class="wrap split">
+        <h2 id="s-standby">One ear for all sessions</h2>
+        <div class="body">
+            <p>Each session listens for 30 minutes after the last thing said. After that, or when you switch voice off by voice, one standby keeps the microphone for every session and waits for the name. It starts with your first voice session and ends eight hours after you last used Parley, or at <code>parley off</code>.</p>
+            <p>From the standby you can wake a session (<span class="q">“Claude, wake up”</span>), ask what needs you, and send words to any open session by its folder’s name. A session that is not in front stays quiet while it works; a decision it needs and its closing line are said with its name in front, at most one such line every 20 seconds.</p>
+            <p>A project with no session open can be asked about too, from the standby or from any session: <span class="q">“Claude, in the shop repo, why did the tests fail?”</span> Parley starts a Claude in that folder that can only read and search it, and says the answer when it is ready. Say “project” or “repo” with its name: without that word, a place is the open session’s. Only folders Claude Code already knows and trusts, one question at a time. <span class="q">“What’s running?”</span> names it while it works. <code>jobs = off</code> switches this off.</p>
+            <p class="soft">With whisper-cli and its model installed (the installer offers them), the standby recognises the name on your computer, and nothing it hears leaves it unless it starts with the name. Without them, utterances of about three seconds or less go to ElevenLabs to find the name, and only for two hours after you last used Parley. <code>parley status</code> says which. <code>standby = off</code> switches the standby off.</p>
+        </div>
+    </div>
+</section>
+
+<section class="band tint" aria-labelledby="s-hear">
+    <div class="wrap split">
+        <h2 id="s-hear">What you hear and see</h2>
+        <div class="body">
+            <p>You hear what matters, and the rest stays on the screen. Claude tells you what it understood, gives you a word before anything slow, and reads you the outcome. Decisions, blockers and anything hard to undo are always spoken; routine steps are not, and after a long quiet a short check-in says where things stand. A soft go-ahead sound hands you the floor, and a strip above the prompt shows who is talking, with <code>🎙 mic</code>, <code>🔊 voice</code>, <code>recap</code> and <code>end</code> one click away. So look away from the screen: what needs you will find you.</p>
+        </div>
+    </div>
+</section>
+
+<section class="band" aria-labelledby="s-priv">
+    <div class="wrap split">
+        <h2 id="s-priv">Privacy</h2>
+        <div class="body">
+            <dl class="pairs">
+                <dt>The microphone</dt>
+                <dd>Open while voice mode is on. With the standby on, the default, it stays open between sessions until eight hours after you last used Parley, and macOS shows it in use all that time. <code>parley off</code> closes it. The log records that something was heard and how it was sorted, never what it was.</dd>
+                <dt>The standby</dt>
+                <dd>It listens for the name in short utterances, and in the first two seconds of longer ones. With whisper-cli, they are transcribed on your computer and dropped unless they start with the name. Without it, short utterances go to ElevenLabs, for at most two hours after you last used Parley. Nothing it hears is kept.</dd>
+                <dt>The record</dt>
+                <dd>While voice mode is on, each session is kept in full in Parley’s state directory, readable by you alone: every sentence transcribed, including those judged not meant for Claude, every prompt you typed, every message of Claude’s with the lines read aloud, what Parley said, and the switches. Nothing said with the microphone off. A record is deleted seven days after it was last written. <code>parley record export</code> prints it. Say “forget what you heard”, or run <code>parley record wipe</code>, to delete it now. <code>record = off</code> keeps none.</dd>
+                <dt>To ElevenLabs</dt>
+                <dd>With ElevenLabs transcription, everything said while Parley listens, including speech that turns out not to be meant for Claude. And the text of every line it speaks.</dd>
+                <dt>To Anthropic, through your Claude Code login</dt>
+                <dd>What you say to Claude, as a message in your session. A sentence without the name, a side question, a check-in and a step that could go either way go to a small model the same way, the first two with a recent part of the session. A recap sends the whole session: the record, and Claude Code’s transcript for what the record does not hold, never tool calls or their output. A question for a project nobody has open sends your request, and that project’s files as Claude reads them, like any Claude Code session there; Parley reads Claude Code’s list of projects on your computer and sends only their names.</dd>
+                <dt>With an Anthropic key</dt>
+                <dd>Optional. Under that key, a fast model also says back what it understood, words the step announcements and answers side questions. Without a key none of that is sent.</dd>
+                <dt>All on your computer</dt>
+                <dd>Listening with <code>stt = whisper</code>, speaking with <code>tts = say</code>. The built-in voices sound plainer than ElevenLabs.</dd>
+            </dl>
+            <p class="soft">Speech recognition mishears, and a voice from a video or another person in the room is still a voice. The <a href="https://github.com/Danrozen87/parley/blob/main/README.md#privacy-and-safety">README</a> lists what is sent, route by route.</p>
+        </div>
+    </div>
+</section>
+
+<section class="band tint" aria-labelledby="s-set">
+    <div class="wrap split">
+        <h2 id="s-set">Settings worth knowing</h2>
+        <div class="body">
+            <p>Settings live in <code>~/.config/parley/config</code> and apply from the next turn. Every option, with its default, is in <a href="https://github.com/Danrozen87/parley/blob/main/config.example">config.example</a>.</p>
+            <table class="set" aria-labelledby="s-set">
+                <thead><tr><th scope="col">Setting</th><th scope="col">What it does</th></tr></thead>
+                <tbody>
+                    <tr>
+                        <th scope="row"><code>detail = normal</code></th>
+                        <td>How much Parley says by itself: <code>low</code>, <code>normal</code> or <code>high</code>.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row"><code>wake = smart</code></th>
+                        <td>When the name is required. <code>work</code> requires it while Claude works, and nothing leaves your computer for sorting. <code>always</code> requires it before everything, which helps with a podcast on.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row"><code>lang = auto</code></th>
+                        <td>Follows the language you speak. Fix it with <code>en</code>, <code>sv</code>, <code>de</code>, <code>fr</code> or <code>es</code>.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row"><code>replies = standard</code></th>
+                        <td><code>compact</code> starts every session with one-sentence replies.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row"><code>voice</code></th>
+                        <td>Which ElevenLabs voice speaks. <code>parley voices</code> lists yours.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row"><code>cues = auto</code></th>
+                        <td>Delivery cues go to the voice models that follow them. <code>on</code> sends them to any ElevenLabs model, <code>off</code> never.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row"><code>stt = elevenlabs,whisper</code></th>
+                        <td>Recognisers in order; the next takes over when one fails. <code>stt = whisper</code> keeps listening on your computer.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row"><code>end_extra_ms = 800</code></th>
+                        <td>Extra silence before a pause ends your turn. If Parley cuts you off, raise it to 1000. <code>0</code> is the fastest and may cut in between two words.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row"><code>input_device = auto</code></th>
+                        <td>Part of a microphone’s name picks it. On <code>auto</code>, a wireless headset’s own microphone is passed over for the computer’s, so the headset keeps its full sound.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row"><code>approve_by_voice = on</code></th>
+                        <td><code>off</code> leaves Claude Code’s prompts to the keyboard.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row"><code>standby = on</code></th>
+                        <td><code>off</code>: no standby, and a session sleeps until you type.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row"><code>jobs = on</code></th>
+                        <td><code>off</code>: a project’s name is just words for the session in front, and nothing is looked into in the background.</td>
+                    </tr>
+                    <tr>
+                        <th scope="row"><code>record = on</code></th>
+                        <td><code>off</code> keeps no record. A recap then has nothing to read.</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<section class="band" aria-labelledby="s-fix">
+    <div class="wrap split">
+        <h2 id="s-fix">When something is off</h2>
+        <div class="body">
+            <dl class="pairs">
+                <dt><code>parley doctor</code></dt>
+                <dd>Tests the chime, each voice, the microphone and each recogniser, and says <code>ok</code>, <code>note</code> or <code>FAIL</code> with the reason.</dd>
+                <dt><code>parley doctor --report</code></dt>
+                <dd>The same checks without sound, written to a file to attach to an issue. It holds no keys and no words you said.</dd>
+                <dt><code>parley status</code></dt>
+                <dd>What is on, who is listening, which microphone was chosen and why, and whether the standby recognises on your computer.</dd>
+                <dt><code>parley log</code></dt>
+                <dd>Recent activity: how each sentence was sorted, when a turn ended, and each verdict on what to say.</dd>
+                <dt>No reaction after a long pause</dt>
+                <dd>The floor closed. Start with “Claude”.</dd>
+                <dt>It reacts to things not meant for it</dt>
+                <dd><code>wake = work</code>, or <code>wake = always</code>.</dd>
+            </dl>
+        </div>
+    </div>
+</section>
+
+</main>
+
+<footer class="foot bars up">
+    <div class="wrap">
+        <nav aria-label="More to read">
+            <a href="https://github.com/Danrozen87/parley/blob/main/INSTALL.md">Install guide</a>
+            <a href="https://github.com/Danrozen87/parley/blob/main/README.md">README</a>
+            <a href="https://github.com/Danrozen87/parley/blob/main/config.example">config.example</a>
+            <a href="https://github.com/Danrozen87/parley/blob/main/docs/windows.md">Windows</a>
+            <a href="https://github.com/Danrozen87/parley/blob/main/docs/linux.md">Linux</a>
+        </nav>
+        <p>MIT license. Not affiliated with Anthropic or ElevenLabs.</p>
+    </div>
+</footer>
+
+<script>
+(() => {
+    const still = matchMedia('(prefers-reduced-motion: reduce)');
+
+    /* How it fits together: each stop's heading becomes a button for its panel. */
+    const path = document.querySelector('[data-path]');
+    if (path) {
+        const track = path.querySelector('.track');
+        const packet = path.querySelector('.packet');
+        const stops = [...path.querySelectorAll('.stop')].map((stop, i) => {
+            const h = stop.querySelector('.stop-h');
+            const panel = stop.querySelector('.panel');
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'stop-b';
+            b.id = 'stop-' + (i + 1);
+            b.setAttribute('aria-expanded', 'false');
+            b.setAttribute('aria-controls', panel.id);
+            const dot = document.createElement('span');
+            dot.className = 'dot';
+            dot.setAttribute('aria-hidden', 'true');
+            b.append(dot, h.querySelector('.t'));
+            h.querySelector('.n').remove();
+            h.append(b);
+            panel.hidden = true;
+            panel.setAttribute('role', 'region');
+            panel.setAttribute('aria-labelledby', b.id);
+            return { b, dot, panel };
+        });
+
+        let at = 0;
+        const centre = (el) => {
+            const r = el.getBoundingClientRect(), p = path.getBoundingClientRect();
+            return { x: r.left + r.width / 2 - p.left, y: r.top + r.height / 2 - p.top };
+        };
+        const place = (i, glide) => {
+            at = i;
+            const c = centre(stops[i].dot);
+            const w = packet.offsetWidth, h = packet.offsetHeight;
+            if (!glide) packet.style.transition = 'none';
+            packet.style.transform = `translate(${c.x - w / 2}px, ${c.y - h / 2 - 22}px)`;
+            if (!glide) { packet.offsetWidth; packet.style.transition = ''; }
+            if (glide && !still.matches) {
+                packet.classList.remove('moving');
+                packet.offsetWidth;
+                packet.classList.add('moving');
+            }
+        };
+        const lay = () => {
+            const a = centre(stops[0].dot), z = centre(stops[stops.length - 1].dot);
+            const across = Math.abs(z.y - a.y) < 2;
+            Object.assign(track.style, across
+                ? { left: a.x + 'px', top: a.y - 1 + 'px', width: z.x - a.x + 'px', height: '2px' }
+                : { left: a.x - 1 + 'px', top: a.y + 'px', width: '2px', height: z.y - a.y + 'px' });
+            packet.style.visibility = across ? '' : 'hidden';
+            const open = stops.find(s => !s.panel.hidden);
+            if (open) open.panel.style.setProperty('--at', centre(open.dot).x - 32 + 'px');
+            place(at, false);
+        };
+        const open = (i) => {
+            stops.forEach((s, j) => {
+                const on = j === i && s.panel.hidden;
+                s.panel.hidden = !on;
+                s.b.setAttribute('aria-expanded', String(on));
+            });
+            lay();
+            place(i, true);
+        };
+        stops.forEach((s, i) => s.b.addEventListener('click', () => open(i)));
+        lay();
+        addEventListener('resize', lay);
+        document.fonts && document.fonts.ready.then(lay);
+
+        /* Once, when the path first comes into view: the sentence travels from you to the answer. */
+        if ('IntersectionObserver' in window && !still.matches) {
+            const seen = new IntersectionObserver((entries) => {
+                if (!entries.some(e => e.isIntersecting)) return;
+                seen.disconnect();
+                packet.style.transitionDuration = '2400ms';
+                place(stops.length - 1, true);
+                setTimeout(() => { packet.style.transitionDuration = ''; }, 2500);
+            }, { threshold: 0.6 });
+            seen.observe(path);
+        }
+    }
+
+    /* What do I say: the goals become tabs, one phrase shown at a time. */
+    const picker = document.querySelector('[data-picker]');
+    if (picker) {
+        const goals = [...picker.querySelectorAll('.goal')];
+        const list = document.createElement('div');
+        list.className = 'tabs';
+        list.setAttribute('role', 'tablist');
+        list.setAttribute('aria-label', 'What you want to do');
+        const tabs = goals.map((g, i) => {
+            const t = document.createElement('button');
+            t.type = 'button';
+            t.className = 'tab';
+            t.id = 't-' + g.id;
+            t.setAttribute('role', 'tab');
+            t.setAttribute('aria-controls', g.id);
+            t.textContent = g.querySelector('h3').textContent;
+            g.setAttribute('role', 'tabpanel');
+            g.setAttribute('aria-labelledby', t.id);
+            g.tabIndex = 0;
+            list.append(t);
+            return t;
+        });
+        picker.prepend(list);
+        const pick = (i, focus) => {
+            tabs.forEach((t, j) => {
+                const on = j === i;
+                t.setAttribute('aria-selected', String(on));
+                t.tabIndex = on ? 0 : -1;
+                goals[j].hidden = !on;
+            });
+            if (focus) tabs[i].focus();
+        };
+        tabs.forEach((t, i) => {
+            t.addEventListener('click', () => {
+                pick(i, false);
+                // On a phone the phrase sits under the list: bring it into view when it is not.
+                const r = goals[i].getBoundingClientRect();
+                if (r.top > innerHeight - 96) goals[i].scrollIntoView({ block: 'nearest', behavior: still.matches ? 'auto' : 'smooth' });
+            });
+            t.addEventListener('keydown', (e) => {
+                const n = tabs.length;
+                const to = { ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i - 1, ArrowLeft: i - 1, Home: 0, End: n - 1 }[e.key];
+                if (to === undefined) return;
+                e.preventDefault();
+                pick((to + n) % n, true);
+            });
+        });
+        pick(0, false);
+    }
+})();
+</script>
+</body>
+</html>

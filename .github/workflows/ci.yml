@@ -1,0 +1,196 @@
+# Build and test the engine on macOS, Linux and Windows, and install it on Linux as a user
+# would.
+#
+# No secrets are needed: the tests use a local mock server for ElevenLabs and the Anthropic
+# API, files for the microphone and the speaker, and a stand-in program (engine/fake) for
+# every outside command.
+#
+# macOS and Linux block. Windows does not: parley on Windows is experimental (docs/windows.md),
+# and its job is there to show, test file by test file, what works. Its summary table and
+# its artifact (each file's output, parley's own log from every failed test, an install with
+# install.ps1 and a doctor report) are the place to look.
+
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libssl-dev pkg-config
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine
+      - name: Build
+        run: cargo build --release --locked
+      # `cargo test` runs every file in engine/tests by itself: none can be forgotten.
+      - name: Test
+        run: cargo test --release --locked
+      - name: What the platform does with files and locks
+        run: cargo test --release --locked --bins os::tests -- --nocapture | grep PLATFORM | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Format
+        run: cargo fmt --check
+
+  # The real install.sh in fresh images, as a first-time user runs it: what it says when
+  # the build tools are missing, the install, the shared libraries, `parley doctor` with
+  # files for the sound devices (a container has none) and `parley doctor --report`.
+  linux-install:
+    name: install.sh on ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:stable", "ubuntu:24.04", "fedora:latest"]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install and check
+        run: bash .github/linux-install-check.sh "$GITHUB_WORKSPACE"
+
+  windows:
+    name: windows-latest (experimental, does not block)
+    runs-on: windows-latest
+    continue-on-error: true
+    timeout-minutes: 90
+    env:
+      # A latency ceiling in the tests is stretched by this much here (tests/common, `slow`):
+      # process starts on the runner take several times as long as on a Mac. Floors, order
+      # and content are never stretched.
+      PARLEY_TEST_SLOW: "1.5"
+    defaults:
+      run:
+        working-directory: engine
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine
+      - name: Build
+        run: cargo build --release --locked --all-targets
+      - name: Tests, one file at a time
+        id: tests
+        if: ${{ !cancelled() }}
+        # Every file in tests/ (a glob, so a new one is never left out) on its own, with a
+        # time limit each, so one that hangs or fails does not hide the rest. The test
+        # worlds go to a temporary directory of the job's own, so that the log of every
+        # failed test (its world is kept when it fails) can be collected below.
+        run: |
+          results="$GITHUB_WORKSPACE/results"
+          mkdir -p "$results/tests"
+          tmp="$(cygpath -w "$RUNNER_TEMP")\\parley-tmp"
+          mkdir -p "$(cygpath -u "$tmp")"
+          export TMP="$tmp" TEMP="$tmp"
+          printf '| tests | result | passed | failed | seconds |\n|---|---|---|---|---|\n' > "$results/summary.md"
+          : > "$results/failed.txt"
+          status=0
+          one() { # one NAME CARGO-ARGS...
+            local name="$1" began code line passed failed result
+            shift
+            echo "::group::$name"
+            began=$(date +%s)
+            code=0
+            timeout 900 cargo test --release --locked "$@" > "$results/$name.txt" 2>&1 || code=$?
+            cat "$results/$name.txt"
+            echo "::endgroup::"
+            line=$(grep -E "^test result" "$results/$name.txt" | tail -1 || true)
+            passed=$(echo "$line" | sed -nE 's/.* ([0-9]+) passed.*/\1/p')
+            failed=$(echo "$line" | sed -nE 's/.* ([0-9]+) failed.*/\1/p')
+            case $code in
+              0) result=ok ;;
+              124) result="timed out (15 min)"; status=1 ;;
+              *) result=FAILED; status=1 ;;
+            esac
+            echo "| $name | $result | ${passed:-?} | ${failed:-?} | $(( $(date +%s) - began )) |" >> "$results/summary.md"
+            grep -E "^test .* \.\.\. FAILED$" "$results/$name.txt" | sed -E "s/^test (.*) \.\.\. FAILED$/$name: \1/" >> "$results/failed.txt" || true
+          }
+          one unit --bins
+          for f in tests/*.rs; do
+            t=$(basename "$f" .rs)
+            one "tests/$t" --test "$t" -- --test-threads=4
+          done
+          cargo test --release --locked --bins os::tests -- --nocapture 2>&1 | grep PLATFORM > "$results/platform.txt" || true
+          exit $status
+      - name: Install with install.ps1, then parley doctor and its report
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        working-directory: .
+        # The runner has no sound card and no Claude Code: files stand in for the sound
+        # devices, and doctor says what it finds. This checks the packaging, not the sound.
+        run: |
+          New-Item -ItemType Directory -Force results | Out-Null
+          # Nothing on stdin: install.ps1 runs `parley setup` only for a person at the terminal.
+          '' | powershell -ExecutionPolicy Bypass -File install.ps1 *> results/install.txt
+          $installed = $LASTEXITCODE
+          Get-Content results/install.txt
+          $parley = Join-Path $env:LOCALAPPDATA 'parley\bin\parley.exe'
+          [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\mic.raw", (New-Object byte[] 96000))
+          $env:PARLEY_MIC_FILE = "$env:RUNNER_TEMP\mic.raw"
+          $env:PARLEY_SPK_FILE = "$env:RUNNER_TEMP\spk.raw"
+          $env:PARLEY_FAST = '1'
+          & $parley doctor *> results/doctor.txt
+          Get-Content results/doctor.txt
+          & $parley doctor --report results/doctor-report.txt
+          Get-Content results/doctor-report.txt
+          Get-Item 'HKCU:\Software\Classes\parley\shell\open\command' -ErrorAction SilentlyContinue | Out-File results/link-handler.txt
+          # The step fails when the install did; doctor's own problems are in its output.
+          exit $installed
+      - name: Collect parley's own logs from the failed tests
+        if: ${{ always() }}
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/results/logs"
+          tmp="$(cygpath -u "$RUNNER_TEMP")/parley-tmp"
+          for log in "$tmp"/parley-e2e-*/state/log; do
+            [ -f "$log" ] && cp "$log" "$GITHUB_WORKSPACE/results/logs/$(basename "$(dirname "$(dirname "$log")")").log"
+          done
+          true
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() }}
+        with:
+          name: windows-results
+          path: results
+          if-no-files-found: ignore
+      - name: Summary
+        if: ${{ always() }}
+        run: |
+          results="$GITHUB_WORKSPACE/results"
+          {
+            echo "## Windows (experimental, does not block)"
+            echo
+            cat "$results/summary.md" 2>/dev/null || echo "The tests did not run."
+            if [ -s "$results/failed.txt" ]; then
+              echo
+              echo "Failed:"
+              echo
+              sed 's/^/- /' "$results/failed.txt"
+            fi
+            if [ -s "$results/platform.txt" ]; then
+              echo
+              echo "Platform notes:"
+              echo
+              sed 's/^/- /' "$results/platform.txt"
+            fi
+            echo
+            echo "Each file's output, the log of every failed test, install.ps1's output and a doctor report are in the windows-results artifact."
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat "$GITHUB_STEP_SUMMARY"

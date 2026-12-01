@@ -1,0 +1,12 @@
+[Desktop Entry]
+# The handler for the control strip's links (parley://switch/...) on Linux. install.sh
+# writes this file to ~/.local/share/applications with the full path of the parley command
+# in place of `parley`, and registers it with `xdg-mime default`. `parley url` accepts the
+# strip's own links and nothing else.
+Type=Application
+Name=Parley
+Comment=Switches for Parley's control strip
+Exec=parley url %u
+NoDisplay=true
+Terminal=false
+MimeType=x-scheme-handler/parley;

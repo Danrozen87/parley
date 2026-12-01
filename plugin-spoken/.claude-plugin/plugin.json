@@ -1,0 +1,9 @@
+{
+  "name": "parley-spoken",
+  "displayName": "Parley: spoken messages",
+  "version": "2.9.1",
+  "description": "Draws what you said aloud through Parley as a box of its own in the conversation.",
+  "author": { "name": "Parley" },
+  "license": "MIT",
+  "keywords": ["voice", "hands-free", "parley"]
+}
