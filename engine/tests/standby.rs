@@ -30,7 +30,7 @@ fn hears(w: &World, words: &str) {
 /// One short utterance, fed to the standby by writing the microphone file anew.
 fn speak(w: &World, words: &str) {
     hears(w, words);
-    std::fs::write(w.dir.join("mic.raw"), audio(&[Quiet(400), Talk(900), Quiet(1500)])).unwrap();
+    feed_mic(w, &audio(&[Quiet(400), Talk(900), Quiet(1500)]));
 }
 
 fn start_standby(w: &World) -> Child {
@@ -151,7 +151,7 @@ fn speech_in_standby_that_is_not_a_call_is_dropped_and_never_sent_anywhere() {
     wait_for("the drop", || w.log().contains("standby: dropped (9 words)"));
     // A long one: only its start is looked at here, and it is dropped too.
     hears(&w, "and then we went to the shop");
-    std::fs::write(w.dir.join("mic.raw"), audio(&[Quiet(400), Talk(5000), Quiet(1500)])).unwrap();
+    feed_mic(&w, &audio(&[Quiet(400), Talk(5000), Quiet(1500)]));
     wait_for("the long drop", || w.log().contains("too long for a call"));
     assert_eq!(whisper_calls(&w), 2);
     assert!(mock.stt().is_empty() && mock.tts().is_empty(), "nothing went to the cloud, nothing was said");
@@ -168,10 +168,10 @@ fn without_a_local_recogniser_only_short_utterances_go_to_the_cloud() {
     w.turn_on(SID);
     let mut standby = start_standby(&w);
     listening(&w);
-    std::fs::write(w.dir.join("mic.raw"), audio(&[Quiet(400), Talk(5000), Quiet(1500)])).unwrap();
+    feed_mic(&w, &audio(&[Quiet(400), Talk(5000), Quiet(1500)]));
     wait_for("the long drop", || w.log().contains("too long to send for a call"));
     assert!(mock.stt().is_empty(), "a long utterance is never sent");
-    std::fs::write(w.dir.join("mic.raw"), audio(&[Quiet(400), Talk(900), Quiet(1500)])).unwrap();
+    feed_mic(&w, &audio(&[Quiet(400), Talk(900), Quiet(1500)]));
     wait_for("the short drop", || w.log().contains("standby: dropped (4 words)"));
     assert_eq!(mock.stt().len(), 1, "a short one is, within the cloud window");
     let status = w.run(&["status"], "").stdout;

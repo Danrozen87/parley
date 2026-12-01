@@ -189,7 +189,7 @@ fn never_mind_drops_the_question_and_silence_lets_it_lapse_with_nothing_done() {
     let path = w.state("front.ask");
     let mut asked: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     asked["at"] = json!(now() - 60_000);
-    std::fs::write(&path, asked.to_string()).unwrap();
+    replace_file(&path, &asked.to_string());
     wait_for("the lapse", || w.log().contains("\"which session?\" had no answer: nothing was done"));
     drop(finish(child, 20));
     assert_eq!(front(&w), SID);
@@ -307,7 +307,7 @@ fn listening(w: &World) {
 fn say_to(w: &World, mock: &Mock, words: &str, n: usize) {
     std::thread::sleep(Duration::from_millis(600));
     std::fs::write(w.dir.join("whisper.say"), format!("{words}\n")).unwrap();
-    std::fs::write(w.dir.join("mic.raw"), audio(&[Quiet(400), Talk(900), Quiet(1500)])).unwrap();
+    feed_mic(w, &audio(&[Quiet(400), Talk(900), Quiet(1500)]));
     wait_for(&format!("line {n}"), || mock.spoken().len() >= n);
 }
 
@@ -351,7 +351,7 @@ fn from_the_standby_never_mind_and_an_answer_that_picks_none_ends_the_question()
     say_to(&w, &mock, "Claude, switch session.", 3);
     std::thread::sleep(Duration::from_millis(600));
     std::fs::write(w.dir.join("whisper.say"), "banana bread\n").unwrap();
-    std::fs::write(w.dir.join("mic.raw"), audio(&[Quiet(400), Talk(900), Quiet(1500)])).unwrap();
+    feed_mic(&w, &audio(&[Quiet(400), Talk(900), Quiet(1500)]));
     wait_for("the answer", || w.log().contains("\"which session?\" got something else said: it goes on as it was"));
     assert_eq!(mock.spoken().len(), 3, "not asked again: {:?}", mock.spoken());
     assert!(!w.state("front.ask").exists());

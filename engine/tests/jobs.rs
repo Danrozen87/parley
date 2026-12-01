@@ -74,7 +74,7 @@ fn hears(w: &World, words: &str) {
 /// One short utterance, fed to the standby by writing the microphone file anew.
 fn speak(w: &World, words: &str) {
     hears(w, words);
-    std::fs::write(w.dir.join("mic.raw"), audio(&[Quiet(400), Talk(900), Quiet(1500)])).unwrap();
+    feed_mic(w, &audio(&[Quiet(400), Talk(900), Quiet(1500)]));
 }
 
 fn start_standby(w: &World) -> Child {

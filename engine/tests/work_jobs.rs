@@ -114,7 +114,7 @@ fn hears(w: &World, words: &str) {
 
 fn speak(w: &World, words: &str) {
     hears(w, words);
-    std::fs::write(w.dir.join("mic.raw"), audio(&[Quiet(400), Talk(900), Quiet(1500)])).unwrap();
+    feed_mic(w, &audio(&[Quiet(400), Talk(900), Quiet(1500)]));
 }
 
 fn standby_world(mock: &Mock, config: &str) -> World {

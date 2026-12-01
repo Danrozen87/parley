@@ -319,6 +319,23 @@ pub fn audio(segs: &[Seg]) -> Vec<u8> {
 
 pub use Seg::{Quiet, Talk};
 
+/// Replace a file that a running parley reads, as parley itself would want it: whole or
+/// not at all. A file rewritten in place can be read empty halfway (a question's file read
+/// then looks like no question at all).
+pub fn replace_file(path: &Path, text: &str) {
+    let part = path.with_extension("part");
+    std::fs::write(&part, text).unwrap();
+    std::fs::rename(part, path).unwrap();
+}
+
+/// A new recording for the standby, which reads `mic.raw` whenever it changes: written
+/// beside it and renamed into place, so that it is never read half written.
+pub fn feed_mic(w: &World, pcm: &[u8]) {
+    let part = w.dir.join("mic.raw.part");
+    std::fs::write(&part, pcm).unwrap();
+    std::fs::rename(part, w.dir.join("mic.raw")).unwrap();
+}
+
 pub fn one_utterance() -> Vec<u8> {
     audio(&[Quiet(400), Talk(1200), Quiet(1500)])
 }

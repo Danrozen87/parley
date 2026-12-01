@@ -318,6 +318,10 @@ impl Ear {
     /// minute; from the third failure on with `input_device = auto`. Never gives up.
     fn open(&mut self, cfg: &Cfg) {
         let tried = if self.failures >= 3 { cfg.with("input_device", "auto") } else { cfg.with("input_device", cfg.get("input_device")) };
+        // A recording's stamp is taken before it is read: one written while it is being read
+        // has a newer stamp, and is read again (`ended`). Taken after, such a recording was
+        // never heard, and the next was waited for in vain (macOS CI under load).
+        let stamp = mic_file_stamp();
         match Mic::open_standby(&tried) {
             Ok(mic) => {
                 if self.failures > 0 {
@@ -329,7 +333,7 @@ impl Ear {
                     log(&format!("standby: {} is the only microphone, so the headset runs in call quality while the standby listens", mic.plan.name));
                     say(cfg, &mut self.spk, None, t(lang(), Msg::CallQuality));
                 }
-                self.opened = mic_file_stamp();
+                self.opened = stamp;
                 self.mic = Some(mic);
                 (self.failures, self.last_frame, self.ended) = (0, Instant::now(), None);
             }

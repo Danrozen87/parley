@@ -98,7 +98,7 @@ fn start_standby(w: &World) -> Child {
 fn say_to(w: &World, mock: &Mock, words: &str, n: usize) {
     std::thread::sleep(Duration::from_millis(600));
     std::fs::write(w.dir.join("whisper.say"), format!("{words}\n")).unwrap();
-    std::fs::write(w.dir.join("mic.raw"), audio(&[Quiet(400), Talk(900), Quiet(1500)])).unwrap();
+    feed_mic(w, &audio(&[Quiet(400), Talk(900), Quiet(1500)]));
     wait_for(&format!("line {n}"), || mock.spoken().len() >= n);
 }
 
@@ -238,10 +238,10 @@ fn an_answer_after_the_wait_is_not_taken_and_never_mind_drops_the_request() {
     let path = w.state("work.ask");
     let mut asked: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     asked["at"] = json!(now() - 60_000);
-    std::fs::write(&path, asked.to_string()).unwrap();
+    replace_file(&path, &asked.to_string());
     std::thread::sleep(Duration::from_millis(600));
     std::fs::write(w.dir.join("whisper.say"), "personal\n").unwrap();
-    std::fs::write(w.dir.join("mic.raw"), audio(&[Quiet(400), Talk(900), Quiet(1500)])).unwrap();
+    feed_mic(&w, &audio(&[Quiet(400), Talk(900), Quiet(1500)]));
     wait_for("the late answer to be heard", || w.log().contains("was not answered in time"));
     assert!(!root.join("personal/recipes").exists() && mock.spoken().len() == 1);
     say_to(&w, &mock, said, 2);
@@ -464,7 +464,7 @@ fn a_doubtful_sentence_with_no_answer_goes_on_and_with_a_yes_starts_the_project_
     let path = w.state("work.ask");
     let mut asked: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     asked["at"] = json!(now() - 25_000);
-    std::fs::write(&path, asked.to_string()).unwrap();
+    replace_file(&path, &asked.to_string());
     let out = finish(child, 15);
     assert_eq!(out.code, 2, "{}", w.log());
     assert!(out.stderr.contains("a new project for the talk on friday."), "{}", out.stderr);
@@ -492,7 +492,7 @@ fn words_that_are_no_answer_to_a_doubt_go_on_with_the_sentence_it_held() {
 fn held_sentence(w: &World, sid: &str, ago_ms: u64) {
     let asked = json!({ "name": null, "place": null, "request": "a new project for the talk on friday.", "setup": true, "step": "doubt",
                         "at": now() - ago_ms, "lang": "en", "sid": sid, "said": DOUBTFUL, "rest": "a new project for the talk on friday." });
-    std::fs::write(w.state("work.ask"), asked.to_string()).unwrap();
+    replace_file(&w.state("work.ask"), &asked.to_string());
 }
 
 #[test]
