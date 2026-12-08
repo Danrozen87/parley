@@ -49,7 +49,7 @@ windows-sys = { version = "0.61", features = [
 ] }
 # The local voice, Windows' own speech synthesizer (WinRT). Not a new crate: cpal already
 # brings `windows` in for WASAPI; these are the features the voice needs of it.
-windows = { version = "0.62", features = ["Foundation", "Media_Core", "Media_SpeechSynthesis", "Storage_Streams", "Win32_System_WinRT"] }
+windows = { version = "0.101", features = ["Foundation", "Media_Core", "Media_SpeechSynthesis", "Storage_Streams", "Win32_System_WinRT"] }
 
 [profile.release]
 opt-level = "s"
