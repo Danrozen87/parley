@@ -1,8 +1,8 @@
 # Parley on Linux
 
-**macOS is supported. Linux is experimental: parley has not yet been used by a person with a
-real microphone and speaker on Linux.** It builds, and its whole test suite passes in a Linux
-container, which has no sound card. If you try it, `parley doctor` is where to start, and
+**macOS is supported. Linux is experimental: nobody has yet held a whole voice conversation
+with parley on Linux.** It builds, its whole test suite passes, and its parts have been
+checked on one real desktop (below). If you try it, `parley doctor` is where to start, and
 `parley doctor --report` writes the file to attach to an issue.
 
 ## What has been checked, and what has not
@@ -16,9 +16,13 @@ container, which has no sound card. If you try it, `parley doctor` is where to s
   build tools, the install, the shared libraries, `parley doctor` with files for the sound
   devices, the link handler and `parley doctor --report`. CI runs it in all three images on
   every push to `main`, every pull request and once a week.
-- **Never tried:** Claude Code itself on Linux with parley's plugin, sound through PipeWire
-  or PulseAudio on a real desktop, headsets, espeak-ng speaking aloud, the GNOME or KDE
-  keyring through `secret-tool`, clicks on the strip's links in a real terminal, Arch Linux.
+- **One real desktop:** Bazzite 44 (Fedora, KDE Plasma on Wayland, PipeWire, x86_64), in
+  December 2026. `install.sh` and the test suite passed. An ElevenLabs line was played
+  through PipeWire, captured from the output and transcribed correctly by ElevenLabs and by
+  whisper.cpp. The key was stored in the KDE keyring and read back. Claude Code had the
+  plugin installed, and its hooks reached parley.
+- **Never tried:** a spoken conversation from `/parley` to "voice off", PulseAudio, Bluetooth
+  headsets, the GNOME keyring, clicks on the strip's links in a real terminal, Arch Linux.
 
 ## Requirements
 
@@ -31,6 +35,10 @@ container, which has no sound card. If you try it, `parley doctor` is where to s
   - Arch: `sudo pacman -S --needed base-devel pkgconf alsa-lib openssl curl`
   
   The installer offers to install Rust if it is missing.
+- On an image-based Fedora (Silverblue, Kinoite, Bazzite, Bluefin), `dnf` cannot install
+  anything on the system. If only the ALSA headers are missing, the installer fetches them
+  from Fedora's own package, checks its signature and keeps them in `~/.cache/parley`: no
+  root and no restart. For anything else it gives the `rpm-ostree` command.
 - To run: ALSA's library and OpenSSL (the packages above bring both), and `curl`. Every call
   to ElevenLabs and Anthropic goes through `curl`.
 - Sound: parley plays and records through ALSA. On a desktop with PipeWire or PulseAudio,
@@ -44,8 +52,9 @@ container, which has no sound card. If you try it, `parley doctor` is where to s
     the desktop keyring. `api_key_cmd` then reads `parley key get elevenlabs`.
   - `xdg-utils`: clickable links on the strip.
   - whisper.cpp (`whisper-cli`): offline recognition, and a standby that stays on your
-    computer. No package is fetched for you: build it from
-    https://github.com/ggml-org/whisper.cpp so that `whisper-cli` is on your PATH.
+    computer. With [Homebrew](https://brew.sh) the installer offers to install it. Without,
+    build it from https://github.com/ggml-org/whisper.cpp so that `whisper-cli` is on your
+    PATH.
 
 ## Install
 
@@ -91,6 +100,10 @@ your distribution's own packages.
   or name it with `input_device`. A headset's microphone is not swapped for a built-in one,
   because the sound system does not say which is which.
 - **Microphone access** needs no permission dialog.
+- **A noisy room can keep your turn open.** A sensitive microphone may pick up enough noise
+  that the pause after your words is never heard as one; `parley doctor` then reports far
+  more speech than you spoke. Lower the input level, or use a noise-suppressed source
+  (PipeWire's echo-cancel module makes one) and name it with `input_device`.
 - **Follow in VS Code** always uses the `code` command, which may bring VS Code to the
   front. Only macOS can open a file behind the window you are in.
 - **"Claude, open shop"** cannot open a terminal on a work job yet: parley says so.
@@ -119,7 +132,8 @@ your distribution's own packages.
 2. **`parley` does not start:** "error while loading shared libraries: libasound.so.2" (or
    `libssl.so.3`). The runtime library is missing, for example after a minimal install.
    Install `libasound2` (`libasound2t64` on Ubuntu 24.04 and later), `alsa-lib` or
-   `openssl`.
+   `openssl`. If it began after a system upgrade, OpenSSL's version changed: run
+   `install.sh` again.
 3. **The microphone hears nothing, or nothing plays.** `parley doctor` warns that ALSA does
    not reach PipeWire or PulseAudio. Install the plugin it names. Check that the input is
    not muted: `wpctl status`, or `pavucontrol`. Your user may also need the `audio` group on

@@ -45,8 +45,8 @@ terminal app where you run Claude Code (macOS grants microphone access per app),
 `/parley` in Claude Code, and talk. `bash uninstall.sh` removes it.
 
 **Platforms.** macOS is supported. Linux and Windows are experimental: parley builds on
-both and its tests run on both in CI, but it has not been used by a person on either with a
-real microphone and speaker. [docs/linux.md](docs/linux.md) and
+both and its tests run on both in CI, but nobody has yet held a whole voice conversation
+with it on either. [docs/linux.md](docs/linux.md) and
 [docs/windows.md](docs/windows.md) say what was checked and what was not. On every platform
 `parley doctor` is the first step, and `parley doctor --report` writes a file to attach to
 an issue (no keys, no words you said).
