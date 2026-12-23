@@ -128,6 +128,15 @@ const PULSE_ALSA: Package = Package { apt: "libasound2-plugins", dnf: "alsa-plug
 
 /// The command that installs `p` here: for the package manager found, or for all three.
 pub fn install(p: &Package) -> String {
+    install_on(p, cfg!(target_os = "linux") && Path::new("/run/ostree-booted").exists() && crate::os::which("rpm-ostree").is_some())
+}
+
+/// `image`: a Fedora whose system is an image (Silverblue, Kinoite, Bazzite). It has `dnf`,
+/// which cannot install anything there.
+fn install_on(p: &Package, image: bool) -> String {
+    if image {
+        return format!("Install it with: sudo rpm-ostree install {}, then restart the computer", p.dnf);
+    }
     let found = [
         ("apt-get", format!("sudo apt install {}", p.apt)),
         ("dnf", format!("sudo dnf install {}", p.dnf)),
@@ -542,9 +551,14 @@ mod tests {
 
     #[test]
     fn install_names_a_command_for_each_family() {
-        let all = install(&ESPEAK);
+        let all = install_on(&ESPEAK, false);
         assert!(all.starts_with("Install it with: sudo "), "{all}");
-        assert!(all.contains("espeak-ng"));
+        assert!(all.contains("espeak-ng") && !all.contains("rpm-ostree"), "{all}");
+    }
+
+    #[test]
+    fn an_image_based_fedora_is_never_told_to_use_dnf() {
+        assert_eq!(install_on(&PULSE_ALSA, true), "Install it with: sudo rpm-ostree install alsa-plugins-pulseaudio, then restart the computer");
     }
 
     #[test]
