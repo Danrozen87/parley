@@ -32,11 +32,45 @@ ask() { # ask "question" <answer on Enter> <answer when nobody is at the termina
 # The command that installs packages here, by their names in each family: apt (Debian,
 # Ubuntu), dnf (Fedora), pacman (Arch). All three when none of them is found.
 pkgs() { # pkgs "<apt names>" "<dnf names>" "<pacman names>"
-  if command -v apt-get >/dev/null 2>&1; then echo "sudo apt install $1"
+  if [ -e /run/ostree-booted ] && command -v rpm-ostree >/dev/null 2>&1; then echo "sudo rpm-ostree install $2   (then restart the computer)"
+  elif command -v apt-get >/dev/null 2>&1; then echo "sudo apt install $1"
   elif command -v dnf >/dev/null 2>&1; then echo "sudo dnf install $2"
   elif command -v pacman >/dev/null 2>&1; then echo "sudo pacman -S --needed $3"
   else printf 'one of\n      Debian, Ubuntu:  sudo apt install %s\n      Fedora:          sudo dnf install %s\n      Arch:            sudo pacman -S --needed %s' "$1" "$2" "$3"
   fi
+}
+
+# Fedora's image-based systems (Silverblue, Kinoite, Bazzite, Bluefin) have the ALSA library
+# but not its headers, and /usr is read-only. The headers of exactly the installed version
+# are taken from Fedora's own package, its signature checked, into a folder of the user's:
+# no root, no layered package, no restart. Kept until the system's ALSA changes.
+alsa_headers() {
+  local tool ver dir work pc
+  [ -e /run/ostree-booted ] || return 1
+  for tool in dnf rpm rpm2cpio cpio; do command -v "$tool" >/dev/null 2>&1 || return 1; done
+  ver="$(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n' "alsa-lib.$(uname -m)" 2>/dev/null)" || return 1
+  dir="${XDG_CACHE_HOME:-$HOME/.cache}/parley/alsa-lib-devel-$ver"
+  if [ ! -f "$dir/usr/lib64/pkgconfig/alsa.pc" ]; then
+    step "Fetching the ALSA headers ($ver) from Fedora, for the build only"
+    work="$(mktemp -d)"
+    if ! (
+      cd "$work" || exit 1
+      dnf download --destdir="$work" "alsa-lib-devel-$ver" >/dev/null 2>&1 || exit 1
+      LC_ALL=C rpm -K ./*.rpm | grep 'signatures OK' >/dev/null || exit 1
+      mkdir root && cd root && rpm2cpio ../*.rpm | cpio -idm --quiet || exit 1
+      ln -sf /usr/lib64/libasound.so.2 usr/lib64/libasound.so
+      pc=usr/lib64/pkgconfig/alsa.pc
+      sed "s|^prefix=.*|prefix=$dir/usr|; s|^exec_prefix=.*|exec_prefix=\${prefix}|; s|^libdir=.*|libdir=\${prefix}/lib64|; s|^includedir=.*|includedir=\${prefix}/include|" "$pc" >"$pc.new" && mv "$pc.new" "$pc"
+    ); then
+      rm -rf "$work"
+      return 1
+    fi
+    mkdir -p "$(dirname "$dir")"
+    rm -rf "$(dirname "$dir")"/alsa-lib-devel-*
+    mv "$work/root" "$dir"
+    rm -rf "$work"
+  fi
+  export PKG_CONFIG_PATH="$dir/usr/lib64/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 }
 
 OS="$(uname -s)"
@@ -48,7 +82,7 @@ case "$OS" in
     missing=""
     command -v cc >/dev/null 2>&1 || missing="$missing a C compiler,"
     command -v pkg-config >/dev/null 2>&1 || missing="$missing pkg-config,"
-    pkg-config --exists alsa 2>/dev/null || missing="$missing the ALSA headers,"
+    pkg-config --exists alsa 2>/dev/null || { alsa_headers && pkg-config --exists alsa 2>/dev/null; } || missing="$missing the ALSA headers,"
     pkg-config --exists openssl 2>/dev/null || missing="$missing the OpenSSL headers,"
     command -v curl >/dev/null 2>&1 || missing="$missing curl,"
     if [ -n "$missing" ]; then
@@ -148,7 +182,9 @@ if command -v claude >/dev/null 2>&1; then
   claude plugin install parley@parley >/dev/null 2>&1 || true
   # The second, tiny add-on draws what you said aloud as a box of its own in the conversation.
   claude plugin install parley-spoken@parley >/dev/null 2>&1 || true
-  if claude plugin list 2>/dev/null | grep -q parley; then
+  # Not `grep -q`: it stops reading at the first match, and with pipefail a `claude` that
+  # was still writing would then count as a failure.
+  if claude plugin list 2>/dev/null | grep parley >/dev/null; then
     echo "    parley plugin installed"
   else
     warn "could not register the plugin automatically. In Claude Code, run:"
@@ -162,7 +198,7 @@ fi
 # ── Optional: free offline speech recognition ─────────────────────────────────────────
 if [ ! -f "$DEST/$MODEL" ] && ask $'\nSet up free offline speech recognition as well (whisper.cpp, 574 MB download)? [y/N]' n n; then
   if ! command -v whisper-cli >/dev/null 2>&1; then
-    if [ "$OS" = Darwin ] && command -v brew >/dev/null 2>&1; then
+    if command -v brew >/dev/null 2>&1; then
       brew install whisper-cpp
     elif [ "$OS" = Darwin ]; then
       warn "Homebrew not found: install whisper.cpp yourself so that 'whisper-cli' is on your PATH."

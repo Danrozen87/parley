@@ -12,10 +12,12 @@ pub const NAME: &str = "Linux";
 pub const MIC_PERMISSION: &str =
     "Check that the input is not muted in the sound settings (pavucontrol, or `wpctl status` with PipeWire) and that your user may use the sound devices.";
 
-/// Where programs live besides PATH: Claude Code's own installer uses `~/.local/bin`.
+/// Where programs live besides PATH: Claude Code's own installer uses `~/.local/bin`, and
+/// Homebrew on Linux (whisper-cli) has a folder that a systemd unit's PATH does not name.
 pub fn extra_path() -> impl Iterator<Item = PathBuf> {
     let home = super::home().join(".local/bin");
-    [home, PathBuf::from("/usr/local/bin"), PathBuf::from("/usr/bin"), PathBuf::from("/bin")].into_iter()
+    let system = ["/usr/local/bin", "/usr/bin", "/bin", "/home/linuxbrew/.linuxbrew/bin"];
+    std::iter::once(home).chain(system.into_iter().map(PathBuf::from))
 }
 
 /// The desktop's Secret Service (GNOME Keyring, KWallet), through `secret-tool` from libsecret.
