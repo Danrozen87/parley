@@ -52,7 +52,8 @@
 #                                          # means the sentence is held back. 200 to 5000
 # wake_words     = claude,cloud,clawed,claud,klaud,klod,clode   # spellings recognisers produce
 # interrupt      = on                      # listen while Claude works (see "While Claude works" below)
-# barge_in       = auto                    # talk over the voice to stop it: auto = with headphones; on; off
+# barge_in       = auto                    # talk over the voice to stop it: auto = with headphones; on; off.
+#                                          # a sound pauses it; without words for Claude it reads on
 # narrate        = on                      # read Claude's one-line plan before it starts working
 # speak_chars    = 400                     # how much to read when a reply has no spoken line; 80 to 2000
 # replies        = standard                # how a new session starts: standard, or compact = every reply one

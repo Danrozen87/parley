@@ -23,6 +23,10 @@ const KEEP_TAIL: usize = 10; // 200 ms of trailing silence is sent along
 const MAX_FRAMES: usize = 120 * 50; // hard stop at two minutes
 const SUSTAIN_DB: f32 = 6.0; // once talking, quieter syllables still count
 const GATE_DB: f32 = -52.0; // nothing below this is ever speech
+/// Over parley's own voice, a turn starts at this level at the least. A noise-suppressed
+/// microphone reports a room of -70 dBFS, and any margin above that is still a breath.
+const OVER_GATE_DB: f32 = -45.0;
+const CLICK_QUIET: usize = 20; // 400 ms of quiet after a sound too short for a word: it was a click
 const HISTORY: usize = 150; // three seconds of levels for the floor estimate
 const QUIET_ROOM_DB: f32 = -55.0; // assumed floor until the room has been heard
 
@@ -39,6 +43,8 @@ pub struct Vad {
     /// How far above the noise floor speech must rise to start a turn. Raised while
     /// parley itself is talking so only a deliberate interruption triggers.
     pub onset_db: f32,
+    /// No sound quieter than this starts a turn, however quiet the room is.
+    pub onset_gate_db: f32,
     end_frames: usize,
     /// The pause that ends a turn when nothing knows better: `end_silence_ms` and the
     /// extra silence after it.
@@ -66,6 +72,7 @@ impl Vad {
         let prior = prior_floor.filter(|f| f.is_finite()).unwrap_or(QUIET_ROOM_DB).clamp(-80.0, -30.0);
         Vad {
             onset_db: 10.0,
+            onset_gate_db: GATE_DB,
             end_frames: (end_silence_ms as usize / 20).max(10),
             base_end: (end_silence_ms as usize / 20).max(10),
             extra: 0,
@@ -138,6 +145,17 @@ impl Vad {
         self.end_frames = (ms as usize / 20 + self.extra).max(self.base_end);
     }
 
+    /// While parley's own voice plays, only a deliberate sound starts a turn.
+    pub fn over_voice(&mut self, on: bool) {
+        (self.onset_db, self.onset_gate_db) = if on { (18.0, OVER_GATE_DB) } else { (10.0, GATE_DB) };
+    }
+
+    /// The sound being heard was too short for a word, and quiet has followed: a click, a
+    /// cough or a breath. Known long before the pause that would end a turn.
+    pub fn only_a_click(&self) -> bool {
+        self.talking && self.voiced < MIN_VOICED && self.quiet >= CLICK_QUIET
+    }
+
     /// How long the speaker has been silent in the utterance being heard.
     pub fn quiet_ms(&self) -> u32 {
         if self.talking {
@@ -198,8 +216,8 @@ impl Vad {
         // the prior: people often start talking the instant the listener opens.
         let floor = if self.settled() { pct } else { pct.min(self.prior) }.clamp(-80.0, -30.0);
         self.floor = floor;
-        let margin = if self.talking { SUSTAIN_DB } else { self.onset_db };
-        let voiced = db > GATE_DB && db > floor + margin;
+        let (gate, margin) = if self.talking { (GATE_DB, SUSTAIN_DB) } else { (self.onset_gate_db, self.onset_db) };
+        let voiced = db > gate && db > floor + margin;
         let pcm: Vec<i16> = frame.iter().map(|x| (x.clamp(-1.0, 1.0) * 32767.0) as i16).collect();
 
         if !self.talking {
@@ -324,6 +342,36 @@ mod tests {
         // 1500 ms of speech + up to 300 ms pre-roll + 200 ms kept tail.
         assert!((1650..=2050).contains(&ms), "utterance was {ms} ms");
         assert!(!vad.talking());
+    }
+
+    #[test]
+    fn a_click_is_told_from_a_word_long_before_the_turn_would_end() {
+        let (mut g, mut vad) = (Gen::new(), Vad::new(1700, None));
+        run(&mut vad, &g.noise(1000, -60.0));
+        run(&mut vad, &g.speech(180, -25.0));
+        assert!(vad.talking() && !vad.only_a_click(), "not known yet");
+        run(&mut vad, &g.noise(460, -60.0));
+        assert!(vad.only_a_click());
+        // A word is never a click, however long the quiet after it.
+        vad.reset();
+        run(&mut vad, &g.speech(500, -25.0));
+        run(&mut vad, &g.noise(1000, -60.0));
+        assert!(vad.talking() && !vad.only_a_click());
+    }
+
+    #[test]
+    fn over_the_voice_a_very_quiet_room_does_not_make_a_breath_an_interruption() {
+        // A noise-suppressed microphone: the room at -70 dBFS, a breath at -48.
+        let breath = |over: bool| {
+            let (mut g, mut vad) = (Gen::new(), Vad::new(900, Some(-70.0)));
+            vad.over_voice(over);
+            run(&mut vad, &g.noise(1000, -70.0));
+            run(&mut vad, &g.noise(300, -48.0)).contains(&Ev::Start)
+        };
+        assert!(breath(false) && !breath(true));
+        let (mut g, mut vad) = (Gen::new(), Vad::new(900, Some(-70.0)));
+        vad.over_voice(true);
+        assert_eq!(run(&mut vad, &g.speech(600, -30.0)), [Ev::Start], "speech still is one");
     }
 
     #[test]

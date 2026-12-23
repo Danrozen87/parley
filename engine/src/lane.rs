@@ -49,7 +49,7 @@ sentence.";
 
 const JUDGE: &str = "\
 You are the judgement of a hands-free voice mode for a coding assistant. The user is listening and talking, not watching the screen. Messages come in \
-thirteen shapes. A <step>, an <answer>, a <recall> and a <closed> get exactly one word in reply; a <check>, a <checkin>, an <off>, a <wake>, a \
+fourteen shapes. A <step>, an <answer>, a <recall>, a <closed> and an <over> get exactly one word in reply; a <check>, a <checkin>, an <off>, a <wake>, a \
 <fleet> and a <narrate> a short line; a <target> and a <start> one line in the form given below; a <choose> one of the choices it lists, or none.
 
 A message with a <step> asks whether a step the assistant is about to take, given in its own words, is worth saying aloud:
@@ -123,6 +123,14 @@ exchange (\"How is it going?\", \"and the tests?\", \"did that fix it?\", \"hur 
 no: anything else, plainly: speech to another person in the room, a phone call, a meeting, television or a podcast, small talk, thinking aloud.
 unsure: it could be either.
 A sentence wrongly passed on makes the assistant act on words nobody said to it, so when in doubt the answer is unsure.
+
+A message with an <over> gives what was heard, as speech-to-text, while the assistant's reply was being read aloud: the reply in <reply>, the words in \
+<over>. The voice has paused. Should it stop, because the user is speaking to the assistant, or read on? Reply with exactly one word:
+stop: the user interrupts, answers, asks, corrects, instructs or says they have heard enough (\"no, the other one\", \"okay got it\", \"yes, do that\", \
+\"vänta lite\"), or it could be either.
+on: plainly not said to the assistant (speech to another person in the room, a phone call, a meeting, television, singing), or a mere sign of listening \
+that asks for nothing and answers no question in the reply (\"right\", \"aha\", \"okay\", \"just det\").
+A voice that talks over its user is worse than one that stops too soon, so when in doubt the answer is stop.
 
 A message with a <narrate> gives a step the assistant is starting right now, in its own words, as the kind of step and its description. Reply with \
 one short line for the voice to say as the step starts, the way a colleague mentions what they are doing: at most 10 words, in the language named in \
@@ -515,6 +523,20 @@ pub fn closed_floor(st: &Session, transcript: Option<&str>, heard: &str, since_r
         true if began.elapsed() > budget => None,
         verdict => Some(verdict),
     }
+}
+
+/// Words heard while a reply was read aloud (listen.rs): Some(true) when the model reads
+/// them as said to Claude, Some(false) when plainly not, None without a verdict in time.
+/// Only a plain no lets the voice read on.
+pub fn over(st: &Session, reply: &str, heard: &str, budget: Duration) -> Option<bool> {
+    let began = Instant::now();
+    let reply: String = reply.chars().take(800).collect();
+    let word = ask(st, "over", &format!("<reply>\n{reply}\n</reply>\n<over>\n{heard}\n</over>"), budget);
+    let verdict = word.as_deref().and_then(|w| yes_or_no(w, "stop", "on"));
+    // The verdict, never the answer's own words: one that is not a verdict may hold the user's.
+    let how = verdict.map_or("no verdict in time", |stop| if stop { "for Claude" } else { "not for Claude" });
+    log(&format!("words over the reply got a second look in {} ms: {how}", began.elapsed().as_millis()));
+    verdict
 }
 
 /// The answer to "what needs me?" in the lane's words, from the sessions' state (fleet.rs,
@@ -1051,6 +1073,24 @@ mod tests {
             let word = model.ask(&q, Duration::from_secs(20)).unwrap_or_else(|e| e);
             println!("REAL closed | {heard} | {} | {} ms", word.trim(), began.elapsed().as_millis());
         }
+        let reply = "The migration ran and all the tests pass. Do you want me to deploy it?";
+        for heard in [
+            "yes, do that",
+            "no wait, not yet",
+            "okay got it",
+            "vänta lite",
+            "which tests?",
+            "use the other table instead",
+            "aha",
+            "just det",
+            "can you put the kettle on, love?",
+            "ja hej, det är Anna, jag ringer upp dig sen",
+            "and the weather tomorrow looks mostly sunny across the south",
+        ] {
+            let began = Instant::now();
+            let word = model.ask(&format!("<reply>\n{reply}\n</reply>\n<over>\n{heard}\n</over>"), Duration::from_secs(20)).unwrap_or_else(|e| e);
+            println!("REAL over | {heard} | {} | {} ms", word.trim(), began.elapsed().as_millis());
+        }
         for (lang, session) in [("English", "parley"), ("Swedish", "shop"), ("German", "notes")] {
             let q = format!("<language>\n{lang}\n</language>\n<session>\n{session}\n</session>\n<wake>\nthe user called the voice mode back\n</wake>");
             let began = Instant::now();
@@ -1193,6 +1233,8 @@ mod tests {
             "<target>",
             "<current>",
             "<closed>",
+            "<over>",
+            "when in doubt the answer is stop",
             "<choose>",
             "single word none",
             "never a session it does not name",
@@ -1254,7 +1296,7 @@ mod tests {
             "<changes>",
             "When it could be a question or a change, it is a question",
             "it is none",
-            "thirteen shapes",
+            "fourteen shapes",
             "asks for one to be made",
             "it should be called My Presentation",
         ] {

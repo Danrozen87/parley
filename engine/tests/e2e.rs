@@ -332,6 +332,65 @@ fn talking_over_the_voice_stops_it_and_keeps_your_words() {
     assert!(out.stderr.contains("do it differently"));
     let played = std::fs::metadata(w.dir.join("speaker.raw")).map(|m| m.len()).unwrap_or(0);
     assert!(played < 8000 * 48 / 2, "the voice was cut off ({played} bytes reached the speaker)");
+    assert_eq!(mock.stt().len(), 1, "words heard over the voice are transcribed once");
+    assert!(w.log().contains("the user spoke over the reply: it stopped"), "{}", w.log());
+}
+
+#[test]
+fn a_click_over_the_voice_does_not_end_the_reply() {
+    let mock = Mock::start(vec![pcm(8000)], vec![h("never asked for")]);
+    let w = World::new(Some(&mock), "barge_in = on\nchimes = off", &audio(&[Quiet(200), Talk(180), Quiet(1500)]));
+    w.turn_on(SID);
+    let out = w.stop(REPLY);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(w.played() >= 8000 * 48, "all of the reply was played ({} bytes)", w.played());
+    assert!(w.log().contains("it read on: too short for a word"), "{}", w.log());
+    assert!(mock.stt().is_empty(), "a click is not transcribed");
+}
+
+#[test]
+fn a_sound_without_words_over_the_voice_does_not_end_the_reply() {
+    let mock = Mock::start(vec![pcm(8000)], vec![h("Hmm.")]);
+    let w = World::new(Some(&mock), "barge_in = on\nchimes = off", &audio(&[Talk(1200), Quiet(1500)]));
+    w.turn_on(SID);
+    assert_eq!(w.stop(REPLY).code, 0);
+    assert!(w.played() >= 8000 * 48, "all of the reply was played ({} bytes)", w.played());
+    assert!(w.log().contains("it read on: no words in it"), "{}", w.log());
+}
+
+/// Words over a reply that is still coming in, with a small model that gives `verdict`.
+fn words_over_the_voice(verdict: &str, said: &'static str) -> (Mock, World, Out) {
+    let mock = Mock::start(vec![pcm(8000)], vec![h(said)]);
+    *mock.tts_pace.lock().unwrap() = Duration::from_millis(250);
+    let mic = audio(&[Quiet(2500), Talk(1000), Quiet(1500)]);
+    let w = World::new(Some(&mock), "barge_in = on\nchimes = off", &mic).unset("PARLEY_FAST").set("PARLEY_WAKE", "smart");
+    w.fake_lane("ignore", &format!("case <over> => 0 {verdict}"));
+    w.turn_on(SID);
+    let out = w.stop(REPLY);
+    (mock, w, out)
+}
+
+#[test]
+fn words_for_somebody_else_only_pause_the_voice() {
+    let (_mock, w, out) = words_over_the_voice("on", "dinner is at seven tonight");
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(w.played() >= 8000 * 48, "all of the reply was played ({} bytes)", w.played());
+    let log = w.log();
+    assert!(log.contains("it read on: words that were not for Claude"), "{log}");
+    assert!(!log.contains("dinner"), "what was said never reaches the log: {log}");
+    assert!(w.read("lane.stdin").contains("<over>\\ndinner is at seven tonight\\n</over>"), "{}", w.read("lane.stdin"));
+    w.run(&["off"], "");
+}
+
+#[test]
+fn words_for_claude_stop_the_voice_after_a_second_look() {
+    let (mock, w, out) = words_over_the_voice("stop", "use the other table instead");
+    assert_eq!(out.code, 2, "{}", w.log());
+    assert!(out.stderr.contains("use the other table instead"), "{}", out.stderr);
+    assert!(w.played() < 8000 * 48, "the voice was cut off");
+    assert_eq!(mock.stt().len(), 1);
+    assert!(!w.log().contains("other table"), "{}", w.log());
+    w.run(&["off"], "");
 }
 
 #[test]

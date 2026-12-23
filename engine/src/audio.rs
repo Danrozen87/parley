@@ -589,6 +589,29 @@ pub fn wav(bytes: &[u8]) -> Option<(Vec<f32>, u32)> {
     None
 }
 
+/// Playback stands still while this is set, and what is queued stays queued: somebody may be
+/// speaking over a reply, and until that is known nothing of the reply is lost.
+static HELD: AtomicBool = AtomicBool::new(false);
+/// Was playback ever held in this process? Then `ends` no longer says when a sound ends.
+static WAS_HELD: AtomicBool = AtomicBool::new(false);
+
+/// Playback held for as long as this exists.
+pub struct Hold(());
+
+impl Hold {
+    pub fn new() -> Hold {
+        WAS_HELD.store(true, Relaxed);
+        HELD.store(true, Relaxed);
+        Hold(())
+    }
+}
+
+impl Drop for Hold {
+    fn drop(&mut self) {
+        HELD.store(false, Relaxed);
+    }
+}
+
 /// The speaker as a queue of mono samples at the device's own rate.
 pub struct Speaker {
     queue: Arc<Mutex<VecDeque<f32>>>,
@@ -757,7 +780,8 @@ impl Speaker {
         // The queue is empty, but the device still holds a moment of sound. Wait only if
         // that moment has not already passed.
         if self.sink.is_none() {
-            std::thread::sleep((self.ends + Duration::from_millis(120)).saturating_duration_since(Instant::now()));
+            let ends = if WAS_HELD.load(Relaxed) { self.ends.max(Instant::now()) } else { self.ends };
+            std::thread::sleep((ends + Duration::from_millis(120)).saturating_duration_since(Instant::now()));
         }
         if self.first.is_some() {
             self.played();
@@ -883,6 +907,10 @@ where
     dev.build_output_stream(
         sc.config(),
         move |data: &mut [T], _: &cpal::OutputCallbackInfo| {
+            if HELD.load(Relaxed) {
+                data.fill(T::from_sample_(0.0));
+                return;
+            }
             let mut q = queue.lock().unwrap_or_else(|e| e.into_inner());
             let (mut sum, mut n) = (0.0f32, 0usize);
             for frame in data.chunks_mut(ch) {

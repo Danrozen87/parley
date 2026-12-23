@@ -204,6 +204,8 @@ impl Live {
 pub struct Turn {
     live: Option<Live>,
     sent: usize,
+    /// The words of the utterance handed on next, when they are known already.
+    pub known: Option<Heard>,
 }
 
 impl Turn {
@@ -254,6 +256,9 @@ impl Turn {
     /// The words of a finished utterance: those the live recogniser already has, or the
     /// whole of it transcribed in one piece when it has none.
     pub fn transcribe(&mut self, cfg: &Cfg, pcm: &[i16]) -> Result<Heard, String> {
+        if let Some(heard) = self.known.take() {
+            return Ok(heard);
+        }
         if let Some(live) = self.live.take() {
             if pcm.len() > self.sent {
                 let _ = live.tx.send(Cmd::Audio(pcm[self.sent..].to_vec()));

@@ -203,8 +203,10 @@ the newest message held for later.
   cue and does not say it, and the screen does not show it. `cues = auto` sends them to the
   ElevenLabs models that follow them (`eleven_v3*`, `eleven_v4*`); the built-in voice never
   gets them.
-- **With headphones** you can talk over the voice to cut it off (`barge_in = auto`). On
-  speakers the microphone would hear the voice, so that is off.
+- **With headphones** you can talk over the voice to cut it off (`barge_in = auto`). A
+  sound pauses it. If it was a cough, or words that were not for Claude (the small model has
+  a look at them), the voice reads on where it paused; in doubt it stops. On speakers the
+  microphone would hear the voice, so that is off.
 - **A wireless headset keeps its sound.** Opening a Bluetooth headset's microphone switches
   it to call quality, so when one is the default input parley listens on the Mac's own
   microphone instead. A name in `input_device` always wins. A headset idle for more than five

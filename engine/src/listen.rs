@@ -773,14 +773,15 @@ pub fn converse(st: &Session, cfg: &Cfg, mode: Mode, say: Option<String>, brief:
     let parent = crate::os::parent();
     let mut lang = cfg.fixed_lang().or_else(|| st.lang());
     let mut ears = Ears { spk: None, mic: None, vad: Vad::from_cfg(cfg, remembered_floor()), turn: Turn::default() };
-    let mut barged = false;
+    let mut over: Option<Vec<i16>> = None;
     let say = say.filter(|s| !s.trim().is_empty());
     if let Some(say) = &say {
         match speak_reply(st, cfg, &mut ears, say, lang, parent, lock.is_some() && !brief.bye) {
-            Some(b) => barged = b,
+            Some(said) => over = said,
             None => return 0,
         }
     }
+    let barged = over.is_some();
 
     // Claude ended voice mode in its reply: the line has been heard, now the goodbye.
     if brief.bye {
@@ -1051,6 +1052,8 @@ pub fn converse(st: &Session, cfg: &Cfg, mode: Mode, say: Option<String>, brief:
             }
         }
         let got = match &ears.mic {
+            // What was said over the reply comes first: a silent frame carries it through.
+            _ if over.is_some() => Got::Frame(vec![0.0; crate::vad::FRAME]),
             Some(m) => m.recv(Duration::from_millis(100)),
             None => {
                 std::thread::sleep(Duration::from_millis(100));
@@ -1101,7 +1104,7 @@ pub fn converse(st: &Session, cfg: &Cfg, mode: Mode, say: Option<String>, brief:
             return mic_failed(st, cfg, &mut ears.spk, lang, "three seconds of pure digital silence: microphone permission is missing, or the input is muted");
         }
         // Never listen to a parley voice: narration, a notice, or another session.
-        if Lock::busy(VOICE) {
+        if over.is_none() && Lock::busy(VOICE) {
             ears.vad.reset();
             muted_until = Instant::now() + Duration::from_millis(300);
             continue;
@@ -1113,8 +1116,13 @@ pub fn converse(st: &Session, cfg: &Cfg, mode: Mode, say: Option<String>, brief:
         // there is to catch is "mic on" in the user's own words, and a short phrase on a
         // headset in call quality is otherwise often taken for another language ("マイクオン").
         let hearing = if was_deaf { &*deaf_cfg.get_or_insert_with(|| cfg.with("lang", lang.unwrap_or("en"))) } else { cfg };
-        let ev = ears.vad.push(&frame);
-        let ev = ears.turn.follow(hearing, &mut ears.vad, ev);
+        let ev = match over.take() {
+            Some(pcm) => Ev::End(pcm),
+            None => {
+                let ev = ears.vad.push(&frame);
+                ears.turn.follow(hearing, &mut ears.vad, ev)
+            }
+        };
         if ears.vad.talking() && marked.elapsed() > Duration::from_millis(250) {
             marked = Instant::now();
             hooks::mark_talking();
@@ -1892,42 +1900,134 @@ fn lend_mic(st: &Session, cfg: &Cfg, ears: &mut Ears, lock: &mut Option<Lock>, p
     false
 }
 
+/// What a sound heard over a reply turned out to be.
+enum Over {
+    /// Not for Claude, and why: the voice reads on where it paused.
+    Nothing(&'static str),
+    /// The user speaks to Claude: the voice stops, and this is what they said.
+    Words(Vec<i16>),
+    /// The listener is not wanted any more.
+    Gone,
+}
+
+/// Something was heard over the reply, and the voice has paused. Hear it out and find out
+/// what it is: no words, words for somebody else, or the user speaking to Claude. When in
+/// doubt it is the user.
+fn heard_over(st: &Session, cfg: &Cfg, mic: &Mic, vad: &mut Vad, turn: &mut Turn, reply: &str, parent: u32) -> Over {
+    let mut last_frame = Instant::now();
+    let mut ev = turn.follow(cfg, vad, Ev::Start);
+    let pcm = loop {
+        if let Ev::End(pcm) = ev {
+            break pcm;
+        }
+        if gone(parent) {
+            return Over::Gone;
+        }
+        let deaf = last_frame.elapsed() > Duration::from_secs(2); // the device went away
+        if !vad.talking() || vad.only_a_click() || deaf {
+            vad.reset();
+            turn.follow(cfg, vad, Ev::None);
+            return Over::Nothing(if deaf { "the microphone went silent" } else { "too short for a word" });
+        }
+        ev = match mic.recv(Duration::from_millis(100)) {
+            Got::Frame(f) => {
+                last_frame = Instant::now();
+                let ev = vad.push(&f);
+                turn.follow(cfg, vad, ev)
+            }
+            Got::Closed => vad.end_now(),
+            Got::Timeout => Ev::None,
+        };
+    };
+    let heard = match turn.transcribe(cfg, &pcm) {
+        Ok(heard) => heard,
+        Err(e) => {
+            log(&format!("could not transcribe what was said over the reply: {e}"));
+            return Over::Words(pcm);
+        }
+    };
+    let said = heard.text.trim().to_string();
+    let wake_words = cfg.list("wake_words");
+    if text::is_junk(&text::fold(&said)) {
+        return Over::Nothing("no words in it");
+    }
+    // With the microphone switched off, only the way back on counts, and nothing is kept.
+    if crate::surface::deaf(st) {
+        if !route::wakes(&said, &wake_words) {
+            return Over::Nothing("the microphone is switched off");
+        }
+    } else if !route::named(&said, &wake_words) && !route::is_stop(&said) {
+        let not_for_us = if cfg.get("wake") == "always" {
+            Some("the name was not in it")
+        } else {
+            (lane::wanted(cfg) && lane::over(st, reply, &said, lane::budget(cfg)) == Some(false)).then_some("not for Claude (said over a reply)")
+        };
+        if let Some(why) = not_for_us {
+            hold(st, cfg, &said, why, &mut 0);
+            return Over::Nothing("words that were not for Claude");
+        }
+    }
+    turn.known = Some(heard);
+    Over::Words(pcm)
+}
+
 /// Speak Claude's reply. Talking over it stops it, which only works when the microphone
 /// cannot hear the speaker (`barge_in`) and there is a microphone to hear with
-/// (`listening`): true when the user did. None when the listener is gone meanwhile.
-fn speak_reply(st: &Session, cfg: &Cfg, ears: &mut Ears, say: &str, lang: Option<&str>, parent: u32, listening: bool) -> Option<bool> {
+/// (`listening`). A sound alone only pauses it (`heard_over`). Returns what the user said
+/// over it, if they did; None when the listener is gone meanwhile.
+fn speak_reply(st: &Session, cfg: &Cfg, ears: &mut Ears, say: &str, lang: Option<&str>, parent: u32, listening: bool) -> Option<Option<Vec<i16>>> {
     let setting = cfg.get("barge_in");
     let barge = audio::barge_in(setting, !matches!(setting, "on" | "off") && engines::speaker(&mut ears.spk, cfg).is_some_and(|s| s.headphones));
     if barge && listening {
         ears.mic = Mic::open(cfg).map_err(|e| log(&e)).ok();
-        ears.vad.onset_db = 18.0;
+        ears.vad.over_voice(true);
+        lane::ensure(st, cfg); // warm by the time somebody speaks over the voice
     }
-    let mut barged = false;
+    let mut over = None;
+    let mut paused = None;
     let voice = Lock::wait(VOICE, hooks::VOICE_WAIT);
     st.voiced();
-    let (mic, vad) = (&ears.mic, &mut ears.vad);
+    let (mic, vad, turn) = (&ears.mic, &mut ears.vad, &mut ears.turn);
     let spoke = engines::speak(cfg, &mut ears.spk, say, lang, &mut || {
         if gone(parent) {
             return true;
         }
-        while let Some(Got::Frame(f)) = mic.as_ref().map(|m| m.recv(Duration::ZERO)) {
-            if vad.push(&f) == Ev::Start {
-                barged = true;
-                return true;
+        let Some(mic) = mic else { return false };
+        while let Got::Frame(f) = mic.recv(Duration::ZERO) {
+            if vad.push(&f) != Ev::Start {
+                continue;
+            }
+            let began = Instant::now();
+            let hold = audio::Hold::new();
+            match heard_over(st, cfg, mic, vad, turn, say, parent) {
+                Over::Nothing(what) => {
+                    log(&format!("a sound over the reply paused it for {} ms and it read on: {what}", began.elapsed().as_millis()));
+                }
+                Over::Words(pcm) => {
+                    log("the user spoke over the reply: it stopped");
+                    over = Some(pcm);
+                    paused = Some(hold); // until what was queued is gone
+                    return true;
+                }
+                Over::Gone => {
+                    paused = Some(hold);
+                    return true;
+                }
             }
         }
         false
     });
+    drop(paused);
     st.voiced();
     drop(voice);
+    ears.vad.over_voice(false);
     if gone(parent) {
         return None;
     }
     if spoke == Spoke::Failed {
         log("could not speak the reply: no text-to-speech engine worked");
     }
-    ears.vad.onset_db = 10.0;
-    Some(barged)
+    Some(over)
 }
 
 /// The floor, opened for a question of parley's own: one of Claude Code's prompts read
