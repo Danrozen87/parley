@@ -13,7 +13,9 @@ welcome. This page says how to build and check it, and which rules a change has 
   release can bring new clippy lints; fix them in a commit of their own.
 - **macOS:** Apple's command line tools (`xcode-select --install`).
 - **Linux:** `sudo apt install build-essential pkg-config libasound2-dev libssl-dev curl`
-  (Debian, Ubuntu). [docs/linux.md](docs/linux.md) has the Fedora and Arch packages.
+  (Debian, Ubuntu). [docs/linux.md](docs/linux.md) has the Fedora and Arch packages. On an
+  image-based Fedora, run `bash install.sh` once, then the checks with
+  `PKG_CONFIG_PATH=$(echo ~/.cache/parley/alsa-lib-devel-*/usr/lib64/pkgconfig)`.
 - **Windows:** the Visual Studio Build Tools with "Desktop development with C++", and Git
   for Windows, whose Git Bash runs the check script.
 - **Optional**, each used by the check script when it is installed: `shellcheck`,
